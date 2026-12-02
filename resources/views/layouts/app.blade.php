@@ -27,6 +27,11 @@
         default => $canonicalRole,
     };
     $icons = ['dashboard'=>'⌂','gerai_admin'=>'◎','gerai_reports'=>'≡','gerai_checker'=>'▦','warehouse_admin'=>'▦','warehouse_history'=>'≡','warehouse_checker'=>'✓','warehouse_legacy'=>'◫','cycles'=>'◫','legacy_checker'=>'✓','barcodes'=>'▥','label'=>'▤','ratios'=>'⇄','users'=>'♙'];
+    $historyActive = request()->routeIs('checker.history.*', 'warehouse.legacy.history.*');
+    $historyRoute = $menuPermission->allowed((string)$u->role, 'legacy_checker') ? 'checker.history.index' : null;
+    if ($menuPermission->allowed((string)$u->role, 'warehouse_legacy') && (!$historyRoute || request()->routeIs('warehouse.legacy.*'))) {
+        $historyRoute = 'warehouse.legacy.history.index';
+    }
 @endphp
 <div class="app-shell app-shell-sidebar" id="app-shell">
     <aside class="app-sidebar" id="app-sidebar" aria-label="Menu utama">
@@ -37,10 +42,17 @@
         <nav class="sidebar-nav">
             @foreach($menuDefinitions as $key => $menu)
                 @if($menuPermission->allowed((string)$u->role, $key) && \Illuminate\Support\Facades\Route::has($menu['route']))
-                    <a class="sidebar-link {{ collect($menu['match'])->contains(fn($pattern) => request()->routeIs($pattern)) ? 'active' : '' }}" href="{{ route($menu['route']) }}">
+                    <a class="sidebar-link {{ (!$historyActive || !in_array($key, ['legacy_checker', 'warehouse_legacy'], true)) && collect($menu['match'])->contains(fn($pattern) => request()->routeIs($pattern)) ? 'active' : '' }}" href="{{ route($menu['route']) }}">
                         <span class="sidebar-icon">{{ $icons[$key] ?? '▤' }}</span>
                         <span class="sidebar-label">{{ $menu['label'] }}</span>
                     </a>
+                    @if(($key === 'legacy_checker' && $historyRoute === 'checker.history.index') || ($key === 'warehouse_legacy' && $historyRoute === 'warehouse.legacy.history.index'))
+                        @if(\Illuminate\Support\Facades\Route::has($historyRoute))
+                            <a class="sidebar-link {{ $historyActive ? 'active' : '' }}" href="{{ route($historyRoute) }}">
+                                <span class="sidebar-icon">≡</span><span class="sidebar-label">History Scan Saya</span>
+                            </a>
+                        @endif
+                    @endif
                 @endif
             @endforeach
             @if($u->isAdmin() && \Illuminate\Support\Facades\Route::has('admin.menu-permissions.index'))

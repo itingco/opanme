@@ -23,6 +23,9 @@ class RouteServiceProvider extends ServiceProvider
             // Additional routes for the Warehouse Sampling module.
             Route::middleware('web')
                 ->group(base_path('routes/warehouse_sampling.php'));
+
+            Route::middleware('web')
+                ->group(base_path('routes/checker_history.php'));
         });
     }
 }

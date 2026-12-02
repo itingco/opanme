@@ -14,6 +14,12 @@
         <div><small>{{ $session->cycle->cycle_no }}</small><strong>{{ $session->warehouse->warehouse_code }}</strong></div>
         <div class="location-chip"><span>Lokasi</span><strong>{{ $session->location }}</strong></div>
     </div>
+    <details class="change-location" open><summary>Ganti Lokasi / Rak</summary>
+        <form method="POST" action="{{ $legacy ? route('warehouse.legacy.session.start', [$session->cycle, $session->warehouse->id]) : route('checker.session.start', [$session->cycle, $session->warehouse->id]) }}" class="location-form compact scan-location-form">
+            @csrf<label>Lokasi baru<input name="location" required maxlength="255" autocomplete="off" placeholder="Contoh: RAK A-02"></label><button class="btn primary" type="submit">Pindah Lokasi</button>
+        </form>
+    </details>
+    <a class="btn scan-history-link" href="{{ route($legacy ? 'warehouse.legacy.history.index' : 'checker.history.index', ['cycle_id' => $session->cycle_id]) }}">History Scan Cycle Ini</a>
     @include('checker.partials_cycle_context', ['cycle' => $session->cycle])
     <div id="v15-feedback" class="scan-feedback idle" role="status" aria-live="polite">
         <div class="feedback-icon">✓</div><div><strong>Siap input barang</strong><span>Masukkan kode barang yang akan dihitung.</span></div>
@@ -48,11 +54,6 @@
         </form>
         <p id="v15-lookup-result" role="status"></p>
     </section>
-    <details class="change-location"><summary>Ganti Lokasi / Rak</summary>
-        <form method="POST" action="{{ $legacy ? route('warehouse.legacy.session.start', [$session->cycle, $session->warehouse->id]) : route('checker.session.start', [$session->cycle, $session->warehouse->id]) }}" class="location-form compact">
-            @csrf<label>Lokasi baru<input name="location" required maxlength="255"></label><button class="btn full">Pindah Lokasi</button>
-        </form>
-    </details>
 </div>
 <div id="v15-manual-modal" class="non-system-modal" hidden>
     <section class="non-system-card v15-dialog" role="dialog" aria-modal="true" aria-labelledby="v15-modal-title">
@@ -90,6 +91,7 @@
 .v16-video-wrap{position:relative;overflow:hidden;background:#111827;border-radius:13px;min-height:220px;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}.v16-video-wrap video{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}.v16-guides{pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:12px;width:76%;height:37%;position:absolute;z-index:2}.v16-video-text{position:absolute;bottom:13px;left:13px;background:#000a;color:#fff;padding:7px 10px;border-radius:8px;z-index:3;font-size:12px}
 .v16-camera-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.v16-camera-actions .btn{flex:1;white-space:normal}.v16-photo-btn{background:#0f766e!important;color:#fff!important}.v16-status{font-size:13px;color:#475569;min-height:18px;margin:10px 0 0}.v16-confirm{border:1px solid #93c5fd;background:#eff6ff;padding:13px;border-radius:12px;margin-top:12px}.v16-confirm label{font-weight:700;display:block;margin-bottom:8px}.v16-confirm-row{display:flex;gap:7px;flex-wrap:wrap}.v16-confirm input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #94a3b8;border-radius:8px;padding:10px}.v16-confirm input[readonly]{background:#e2e8f0;color:#334155}.v16-confirm #v21-qty{font-size:22px;font-weight:700;background:white}.v16-confirm-row .btn{flex:1;white-space:normal}
 @media(max-width:550px){.v16-camera-actions{flex-direction:column}.v16-camera-panel{padding:12px}.v16-header{display:block}.v16-live{display:inline-block;margin-bottom:8px}}
+.scan-location-form{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}.scan-location-form .btn{min-height:44px;white-space:nowrap}.scan-history-link{display:flex;justify-content:center;margin:8px 0 0}.scanner-shell .change-location{margin-top:8px}@media(max-width:360px){.scan-location-form{grid-template-columns:1fr}}
 </style>
 @endpush
 @push('scripts')

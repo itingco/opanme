@@ -89,11 +89,14 @@ class CombinedCycleSnapshotService extends CycleSnapshotService
     }
 
     /** Resolve exact codes in the selected databases, validating shared smallest UOM. */
-    private function masters($sources, array $codes): array
+    private function masters($sources, array $codes, bool $activeSmiOnly = false): array
     {
         $masters = [];
         foreach ($sources->groupBy('source_database') as $database => $ignored) {
-            foreach ($this->catalog->findItemsByCodes((string) $database, $codes) as $item) {
+            $items = $activeSmiOnly && $database === 'AS_SMI'
+                ? $this->catalog->findItemsByCodes((string) $database, $codes, true)
+                : $this->catalog->findItemsByCodes((string) $database, $codes);
+            foreach ($items as $item) {
                 $code = mb_strtoupper(trim((string) $item['item_code']));
                 if (isset($masters[$database][$code]) && (int) $masters[$database][$code]['item_id'] !== (int) $item['item_id']) {
                     throw new RuntimeException("Item Code {$code} ambigu pada {$database}.");
@@ -105,14 +108,14 @@ class CombinedCycleSnapshotService extends CycleSnapshotService
     }
 
     /** Called inside the bulk override transaction; allows zero-stock ERP items. */
-    public function ensureCodes(StockOpnameCycle $cycle, array $codes): array
+    public function ensureCodes(StockOpnameCycle $cycle, array $codes, bool $activeSmiOnly = false): array
     {
         $sources = $this->sources($cycle);
         $codes = array_values(array_unique(array_map(fn ($code) => mb_strtoupper(trim((string)$code)), $codes)));
         $existing = DB::table('cycle_combined_items')->where('cycle_id', $cycle->id)->whereIn('item_code', $codes)->get()->keyBy('item_code');
         $missing = array_values(array_filter($codes, fn ($code) => !$existing->has($code)));
         if ($missing) {
-            $this->materialize($cycle, $sources, $missing, $this->masters($sources, $missing), [], now(), 'extra');
+            $this->materialize($cycle, $sources, $missing, $this->masters($sources, $missing, $activeSmiOnly), [], now(), 'extra');
         }
         return DB::table('cycle_combined_items')->where('cycle_id', $cycle->id)->whereIn('item_code', $codes)->get()->keyBy('item_code')->all();
     }

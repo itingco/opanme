@@ -4,20 +4,30 @@ namespace App\Label\Repositories;
 
 use App\Label\Data\ItemData;
 use Illuminate\Support\Facades\DB;
+use DomainException;
 
 final class SqlServerItemRepository
 {
     public function findByCode(string $itemCode): ?ItemData
     {
-        $row = DB::connection('erp_smi')
+        $rows = DB::connection('erp_smi')
             ->table('IC_Items')
             ->select(['ItemCode', 'ItemName'])
             ->where('ItemCode', trim($itemCode))
-            ->first();
+            ->where('Disabled', 0)
+            ->limit(2)
+            ->get();
 
-        if ($row === null) {
+        if ($rows->isEmpty()) {
             return null;
         }
+
+        // Never choose an arbitrary ERP item when multiple active rows share a code.
+        if ($rows->count() > 1) {
+            throw new DomainException('Kode barang memiliki lebih dari satu data aktif di AS_SMI. Hubungi admin untuk memperbaiki master barang.');
+        }
+
+        $row = $rows->first();
 
         return new ItemData(
             code: trim((string) $row->ItemCode),
@@ -37,6 +47,7 @@ final class SqlServerItemRepository
         return DB::connection('erp_smi')
             ->table('IC_Items')
             ->select(['ItemCode', 'ItemName'])
+            ->where('Disabled', 0)
             ->where(function ($query) use ($term): void {
                 $query->where('ItemCode', 'like', "%{$term}%")
                     ->orWhere('ItemName', 'like', "%{$term}%");

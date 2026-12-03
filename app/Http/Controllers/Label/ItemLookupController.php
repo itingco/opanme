@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Label;
 use App\Http\Controllers\Controller;
 use App\Label\Repositories\SqlServerItemRepository;
 use App\Models\ItemBarcode;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -20,11 +21,25 @@ class ItemLookupController extends Controller
             'item_code' => ['nullable', 'string', 'max:100'],
         ]);
 
-        // Dipanggil setelah user memilih barang. Jangan gabungkan hasil antar barang.
+        // Dipanggil setelah user memilih barang. Validasi ulang di master SMI
+        // sebelum membaca barcode dari DB_AppHub.
         if (filled($data['item_code'] ?? null)) {
             $code = trim($data['item_code']);
             try {
-                $rows = ItemBarcode::forItemCode($code);
+                $item = $this->items->findByCode($code);
+            } catch (DomainException $e) {
+                return response()->json(['message' => $e->getMessage(), 'barcodes' => []], 422);
+            } catch (Throwable $e) {
+                report($e);
+                return response()->json(['message' => 'Gagal membaca master barang AS_SMI.', 'barcodes' => []], 503);
+            }
+
+            if ($item === null) {
+                return response()->json(['message' => 'Kode barang tidak ditemukan atau sudah nonaktif di AS_SMI.', 'barcodes' => []], 422);
+            }
+
+            try {
+                $rows = ItemBarcode::forItemCode($item->code);
 
                 return response()->json(['barcodes' => $rows->map(static fn ($row): array => [
                     'id' => (int) $row->id,

@@ -15,7 +15,8 @@
     const lookupResult = $('v15-lookup-result');
     const fb = $('v15-feedback');
     let selected = null, photo = '', stream = null, busy = false, querying = false, generation = 0;
-    let audioContext = null;
+    let audioContext = null, nsSaving = false;
+    const saved = data => window.dispatchEvent(new CustomEvent('checker:scan-saved', {detail:data}));
     const status = (target, text) => { if (target) target.textContent = text; };
     const flash = (title, detail, success = true) => {
       if (!fb) return;
@@ -49,7 +50,12 @@
       } catch (e) { console.debug('Audio blocked', e); }
       if (navigator.vibrate) navigator.vibrate([90, 40, 90]);
     }
-    function sync() { save.disabled = busy || !selected || !photo || !Number.isFinite(Number(qty.value)) || Number(qty.value) <= 0 || Number(qty.value) > 999999999; }
+    function sync() {
+      root.dataset.manualSaving = busy ? '1' : '0';
+      save.disabled = busy || !selected || !photo || !qty.validity.valid;
+      $('v15-close').disabled = busy; $('v15-cancel').disabled = busy;
+      retake.disabled = busy; aiConfirm.disabled = busy || !aiInput.value.trim();
+    }
     function stopCamera() {
       if (stream) stream.getTracks().forEach(track => track.stop());
       stream = null; video.srcObject = null;
@@ -58,7 +64,8 @@
     }
     function closeManual() {
       modal.hidden = true; document.body.classList.remove('modal-open');
-      stopCamera(); selected = null; photo = ''; sync(); code.focus();
+      stopCamera(); selected = null; photo = ''; sync();
+      // Do not focus a text input after closing: mobile keyboards would reopen.
     }
     function snapshot() {
       if (!stream || video.readyState < 2 || !video.videoWidth) throw new Error('Aktifkan kamera terlebih dahulu.');
@@ -70,10 +77,10 @@
     }
     search?.addEventListener('submit', async e => {
       e.preventDefault();
-      if (querying || busy) return;
+      if (querying || busy || root.dataset.cameraBusy === '1' || root.dataset.legacySaving === '1' || !$('v16-confirm').hidden || !nsModal.hidden || !modal.hidden) return;
       const value = code.value.trim();
       if (!value) return;
-      querying = true; check.disabled = true;
+      querying = true; root.dataset.manualLookup = '1'; check.disabled = true; code.blur();
       const seq = ++generation;
       status(lookupResult, 'Memeriksa kode barang pada warehouse dan cycle aktif...');
       try {
@@ -89,15 +96,15 @@
         status(saveStatus, 'Qty dan foto wajib sebelum menyimpan.');
         status(cameraStatus, 'Aktifkan kamera untuk mengambil bukti fisik barang.');
         status(lookupResult, 'Kode ditemukan: ' + item.item_code);
-        sync(); modal.hidden = false; document.body.classList.add('modal-open'); qty.focus();
+        retake.hidden = true; sync(); modal.hidden = false; document.body.classList.add('modal-open');
       } catch (error) { status(lookupResult, error.message); flash('Kode tidak ditemukan', error.message, false); }
-      finally { querying = false; check.disabled = false; }
+      finally { querying = false; root.dataset.manualLookup = '0'; check.disabled = false; }
     });
-    $('v15-close')?.addEventListener('click', closeManual);
-    $('v15-cancel')?.addEventListener('click', closeManual);
+    $('v15-close')?.addEventListener('click', () => { if (!busy) closeManual(); });
+    $('v15-cancel')?.addEventListener('click', () => { if (!busy) closeManual(); });
     qty?.addEventListener('input', sync);
     start?.addEventListener('click', async () => {
-      if (stream) return;
+      if (stream || busy) return;
       if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
         status(cameraStatus, 'Kamera memerlukan HTTPS atau localhost dan browser yang mendukung getUserMedia.'); return;
       }
@@ -120,13 +127,14 @@
       }
     });
     captureBtn?.addEventListener('click', () => {
+      if (busy) return;
       try {
         photo = snapshot().data;
         preview.src = photo; preview.hidden = false; retake.hidden = false;
         status(cameraStatus, 'Foto berhasil diambil dari kamera aktif.'); sync();
       } catch (e) { status(cameraStatus, e.message); }
     });
-    retake?.addEventListener('click', () => { photo = ''; preview.hidden = true; retake.hidden = true; status(cameraStatus, 'Foto dihapus. Silakan ambil foto ulang.'); sync(); });
+    retake?.addEventListener('click', () => { if (busy) return; photo = ''; preview.hidden = true; retake.hidden = true; status(cameraStatus, 'Foto dihapus. Silakan ambil foto ulang.'); sync(); });
     $('v15-save-form')?.addEventListener('submit', async e => {
       e.preventDefault(); sync(); if (save.disabled || busy || !selected) return;
       busy = true; sync(); status(saveStatus, 'Menyimpan qty dan bukti foto...');
@@ -136,6 +144,7 @@
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
           body: JSON.stringify({ item_code: selected.item_code, qty: qty.value, photo }),
         }));
+        saved({item_code:result.item_code||selected.item_code,item_name:result.item_name||selected.item_name,qty:result.qty??qty.value,uom_code:result.uom_code||'satuan terkecil'});
         closeManual(); code.value = ''; status(lookupResult, '');
         flash('Tersimpan', result.item_code + ' — Qty ' + result.qty); beep();
       } catch (error) { status(saveStatus, 'Gagal: ' + error.message); }
@@ -180,23 +189,27 @@
         if (result.requires_non_system) {
           closeManual(); nsModal.hidden = false; document.body.classList.add('modal-open');
           $('v15-ns-barcode').value = value;
+          $('v15-ns-qty').value = '1';
           $('v15-ns-name').value = result.item_name || '';
           $('v15-ns-uom').value = result.uom_code || 'PCS';
           $('v15-ns-smallest').value = result.smallest_uom_code || 'PCS';
           $('v15-ns-ratio').value = result.ratio_to_smallest || '1';
           status($('v15-ns-status'), 'Barang tidak ditemukan di master. Lengkapi form untuk mencatat sebagai Non-System.');
         } else {
-          closeManual(); code.value = ''; flash('Scan berhasil', (result.item_code || value) + ' · ' + (result.item_name || '')); beep();
+          saved(result); closeManual(); code.value = ''; flash('Scan berhasil', (result.item_code || value) + ' · ' + (result.item_name || '')); beep();
         }
       } catch (e) { status(aiStatus, 'Gagal: ' + e.message); }
       finally { aiConfirm.disabled = false; }
     });
-    function closeNs() { nsModal.hidden = true; document.body.classList.remove('modal-open'); }
+    function closeNs() { if (nsSaving) return; nsModal.hidden = true; document.body.classList.remove('modal-open'); }
     $('v15-ns-close')?.addEventListener('click', closeNs);
     $('v15-ns-cancel')?.addEventListener('click', closeNs);
     $('v15-ns-form')?.addEventListener('submit', async e => {
       e.preventDefault(); const form = e.currentTarget;
-      const button = form.querySelector('button[type=submit]'); button.disabled = true;
+      const button = form.querySelector('button[type=submit]');
+      if (nsSaving || button.disabled || !form.checkValidity()) return;
+      nsSaving = true; root.dataset.nsSaving = '1'; button.disabled = true;
+      $('v15-ns-close').disabled = true; $('v15-ns-cancel').disabled = true; document.activeElement?.blur();
       status($('v15-ns-status'), 'Menyimpan barang Non-System...');
       try {
         const result = await dataFrom(await fetch(root.dataset.nonSystemUrl, {
@@ -208,9 +221,10 @@
             smallest_uom_code: $('v15-ns-smallest').value, ratio_to_smallest: $('v15-ns-ratio').value,
           }),
         }));
-        closeNs(); flash('Non-System tersimpan', result.item_code + ' · ' + result.item_name); beep();
+        saved({item_code:result.item_code||$('v15-ns-barcode').value,item_name:result.item_name||$('v15-ns-name').value,qty:result.qty??$('v15-ns-qty').value,uom_code:result.uom_code||$('v15-ns-uom').value});
+        nsSaving=false; closeNs(); flash('Non-System tersimpan', result.item_code + ' · ' + result.item_name); beep();
       } catch (err) { status($('v15-ns-status'), err.message); }
-      finally { button.disabled = false; }
+      finally { nsSaving = false; root.dataset.nsSaving = '0'; button.disabled = false; $('v15-ns-close').disabled = false; $('v15-ns-cancel').disabled = false; }
     });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;

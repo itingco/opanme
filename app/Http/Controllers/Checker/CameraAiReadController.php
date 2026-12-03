@@ -9,6 +9,7 @@ use App\Models\StockOpnameCycle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class CameraAiReadController extends Controller
@@ -29,24 +30,43 @@ class CameraAiReadController extends Controller
         }
         $key = trim((string)config('opanme_camera_ai.key', ''));
         if ($key === '') {
-            return response()->json(['ok' => false, 'message' => 'AI belum dikonfigurasi. Atur OPENAI_API_KEY di .env server.'], 503);
+            return response()->json(['ok' => false, 'message' => 'AI belum dikonfigurasi. Hubungi IT.'], 503);
+        }
+        // Laravel's HTTP facade needs the optional Guzzle package at runtime.
+        if (! class_exists(\GuzzleHttp\HandlerStack::class) || ! class_exists(\GuzzleHttp\Client::class)) {
+            Log::error('Camera AI dependency missing: guzzlehttp/guzzle. Install using Composer.');
+            return response()->json(['ok' => false, 'message' => 'Layanan AI belum siap karena komponen HTTP server belum terpasang. Hubungi IT atau gunakan input kode barang.'], 503);
         }
         $model = (string)config('opanme_camera_ai.model', 'gpt-4.1-mini');
-        $response = Http::withToken($key)->acceptJson()->timeout(22)->connectTimeout(5)
-            ->post('https://api.openai.com/v1/responses', [
-                'model' => $model,
-                'store' => false,
-                'max_output_tokens' => 100,
-                'input' => [[
-                    'role' => 'user',
-                    'content' => [
-                        ['type' => 'input_text', 'text' => 'Transcribe exactly ONE barcode/QR value visible in this photo. Include ~QTY suffix if present. Do not guess missing characters. Reply with only the barcode characters or UNCLEAR. Do not add explanations.'],
-                        ['type' => 'input_image', 'image_url' => $data['image'], 'detail' => 'high'],
-                    ],
-                ]],
-            ]);
+        try {
+            $response = Http::withToken($key)->acceptJson()->timeout(22)->connectTimeout(5)
+                ->withOptions(['allow_redirects' => false])
+                ->post('https://api.openai.com/v1/responses', [
+                    'model' => $model,
+                    'store' => false,
+                    'max_output_tokens' => 100,
+                    'input' => [[
+                        'role' => 'user',
+                        'content' => [
+                            ['type' => 'input_text', 'text' => 'Transcribe exactly ONE barcode/QR value visible in this photo. Include ~QTY suffix if present. Do not guess missing characters. Reply with only the barcode characters or UNCLEAR. Do not add explanations.'],
+                            ['type' => 'input_image', 'image_url' => $data['image'], 'detail' => 'high'],
+                        ],
+                    ]],
+                ]);
+        } catch (\Throwable $exception) {
+            // Do not log the photo, authorization token, request or response body.
+            Log::warning('Camera AI request failed', ['type' => get_class($exception)]);
+            return response()->json(['ok' => false, 'message' => 'Koneksi layanan AI gagal. Coba lagi atau input kode barang.'], 503);
+        }
         if (! $response->successful()) {
-            return response()->json(['ok' => false, 'message' => 'AI gagal mengolah gambar. Coba lagi atau input kode barang.'], 502);
+            $status = $response->status();
+            Log::warning('Camera AI API returned an error', ['status' => $status]);
+            $message = match ($status) {
+                401, 403 => 'Akses layanan AI ditolak. Hubungi IT untuk memeriksa konfigurasi API.',
+                429 => 'Layanan AI mencapai batas penggunaan. Coba lagi nanti atau input kode barang.',
+                default => 'AI gagal mengolah gambar. Coba lagi atau input kode barang.',
+            };
+            return response()->json(['ok' => false, 'message' => $message], 502);
         }
         $output = collect($response->json('output', []))
             ->flatMap(fn ($item) => $item['content'] ?? [])

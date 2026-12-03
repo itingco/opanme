@@ -164,21 +164,39 @@ class CycleBarcodeScanService
         $missing = $item === null;
         if ($combined) {
             $combinedItem = DB::table('cycle_combined_items')->where('cycle_id', $cycle->id)->where('item_code', $code)->first();
+            if ($combinedItem && $manual) {
+                $this->validateCombinedManualSmi($cycle, $combinedItem, $code);
+            }
             if (! $combinedItem) {
                 // Existing ensureCodes creates a combined identity and zero-opening rows,
                 // with source order/eligibility handled by the existing allocation service.
                 if ($persist) {
-                    $this->combinedMaster($cycle, $code); // clear validation before materialization
-                    $combinedItem = $this->combinedSnapshots->ensureCodes($cycle, [$code])[$code] ?? null;
+                    $this->combinedMaster($cycle, $code, $manual); // clear validation before materialization
+                    $combinedItem = ($manual
+                        ? $this->combinedSnapshots->ensureCodes($cycle, [$code], true)
+                        : $this->combinedSnapshots->ensureCodes($cycle, [$code]))[$code] ?? null;
                     if (! $combinedItem) $this->fail('barcode', "Item {$code} tidak ditemukan pada master database sumber.");
                 } else {
-                    $master = $this->combinedMaster($cycle, $code);
+                    $master = $this->combinedMaster($cycle, $code, $manual);
                     $combinedItem = (object) ['id' => null, 'item_code' => $code, 'item_name' => $master['item_name'], 'uom_code' => $master['uom_code']];
                 }
             }
             if ($item !== null && (int) $item->item_id !== (int) $combinedItem->id) $this->fail('barcode', 'Identitas barang gabungan tidak konsisten. Hubungi admin.');
             $item = (object) ['item_id' => $combinedItem->id, 'item_code' => $combinedItem->item_code, 'item_name' => $combinedItem->item_name];
             if (! $mapping) $uom = $combinedItem->uom_code;
+        } elseif ($manual && $cycle->source_database === StockOpnameCycle::DB_SMI) {
+            // Recheck the live SMI master at preview AND save, even when the
+            // code was found in a historical snapshot. No cached status is used.
+            $masters = $this->combinedCatalog->findItemsByCodes(StockOpnameCycle::DB_SMI, [$code], true);
+            if (count($masters) > 1) $this->fail('item_code', "Item {$code} memiliki lebih dari satu master aktif di AS_SMI. Hubungi admin.");
+            $master = $masters[0] ?? null;
+            if (! $master) $this->fail('item_code', "Item {$code} tidak ditemukan atau tidak aktif di AS_SMI (Disabled = 0).");
+            if ($item !== null && (int) $item->item_id !== (int) $master['item_id']) {
+                $this->fail('item_code', "ItemID aktif {$code} di AS_SMI berbeda dengan data cycle. Hubungi admin.");
+            }
+            if (trim($master['uom_code']) === '') $this->fail('item_code', "Smallest UOM {$code} tidak valid di AS_SMI.");
+            $item = (object) $master;
+            $uom = $master['uom_code'];
         } elseif ($item === null) {
             // Only an ERP master lookup is allowed as fallback; never synthesize an ItemID.
             if ($mapping) {
@@ -222,19 +240,54 @@ class CycleBarcodeScanService
         return $matches->first();
     }
 
-    private function combinedMaster(StockOpnameCycle $cycle, string $code): array
+    private function combinedMaster(StockOpnameCycle $cycle, string $code, bool $activeSmiOnly = false): array
     {
         $databases = DB::table('cycle_combined_sources')->where('cycle_id', $cycle->id)->orderBy('id')->pluck('source_database')->unique();
         $matches = [];
         foreach ($databases as $database) {
-            $items = $this->combinedCatalog->findItemsByCodes($database, [$code]);
+            $items = $activeSmiOnly && $database === StockOpnameCycle::DB_SMI
+                ? $this->combinedCatalog->findItemsByCodes($database, [$code], true)
+                : $this->combinedCatalog->findItemsByCodes($database, [$code]);
             if (count($items) > 1) $this->fail('barcode', "Item {$code} ambigu pada {$database}.");
             if ($items) $matches[] = $items[0];
         }
-        if (! $matches) $this->fail('barcode', "Item {$code} tidak ditemukan pada master database sumber.");
+        if (! $matches) $this->fail('barcode', $activeSmiOnly && $databases->contains(StockOpnameCycle::DB_SMI)
+            ? "Item {$code} tidak ditemukan pada database sumber yang memenuhi syarat (AS_SMI: Disabled = 0)."
+            : "Item {$code} tidak ditemukan pada master database sumber.");
         $uoms = array_unique(array_column($matches, 'uom_code'));
         if (count($uoms) !== 1 || trim((string) reset($uoms)) === '') $this->fail('barcode', "Smallest UOM {$code} berbeda atau tidak valid antar database.");
         return $matches[0];
+    }
+
+    /** Do not silently remap a historical SMI identity or change allocation. */
+    private function validateCombinedManualSmi(StockOpnameCycle $cycle, object $combinedItem, string $code): void
+    {
+        $smiSourceIds = DB::table('cycle_combined_sources')->where('cycle_id', $cycle->id)
+            ->where('source_database', StockOpnameCycle::DB_SMI)->pluck('id');
+        if ($smiSourceIds->isEmpty()) return;
+
+        $masters = $this->combinedCatalog->findItemsByCodes(StockOpnameCycle::DB_SMI, [$code], true);
+        if (count($masters) > 1) $this->fail('item_code', "Item {$code} memiliki lebih dari satu master aktif di AS_SMI. Hubungi admin.");
+        $active = $masters[0] ?? null;
+        $stored = DB::table('cycle_combined_stocks')->where('combined_item_id', $combinedItem->id)
+            ->whereIn('combined_source_id', $smiSourceIds)->pluck('erp_item_id')->unique();
+        if ($stored->isNotEmpty()) {
+            if (! $active) $this->fail('item_code', "Item {$code} pada sumber AS_SMI cycle ini sudah tidak aktif atau tidak ditemukan. Hubungi admin.");
+            if ($stored->contains(fn ($id) => (int) $id !== (int) $active['item_id'])) {
+                $this->fail('item_code', "ItemID aktif {$code} di AS_SMI berbeda dengan data cycle COMBINED. Hubungi admin.");
+            }
+            if (trim($active['uom_code']) === '' || strtoupper(trim($combinedItem->uom_code)) !== $active['uom_code']) {
+                $this->fail('item_code', "Smallest UOM {$code} di AS_SMI berbeda/tidak valid terhadap cycle. Hubungi admin.");
+            }
+            return;
+        }
+        // With no recorded SMI identity, allow the existing INGCO identity only.
+        // Do not add a new source to a previously materialized combined item.
+        $hasOtherSource = DB::table('cycle_combined_stocks as s')
+            ->join('cycle_combined_sources as src', 'src.id', '=', 's.combined_source_id')
+            ->where('s.combined_item_id', $combinedItem->id)->where('src.cycle_id', $cycle->id)
+            ->where('src.source_database', '<>', StockOpnameCycle::DB_SMI)->exists();
+        if (! $hasOtherSource) $this->fail('item_code', "Identitas sumber {$code} pada cycle COMBINED tidak lengkap. Hubungi admin.");
     }
 
     private function assertSession(User $checker, ScanSession $session, StockOpnameCycle $cycle): void

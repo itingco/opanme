@@ -19,6 +19,7 @@
  const button = form.querySelector('button[type=submit]');
  const picker = form.querySelector('[name=photo]');
  const preview = document.getElementById('manual-photo-preview');
+ const root = document.getElementById('v15-checker');
  let photoUrl = null;
  picker.addEventListener('change', () => {
    if(photoUrl) URL.revokeObjectURL(photoUrl);
@@ -28,18 +29,21 @@
  });
  form.addEventListener('submit', async e => {
    e.preventDefault();
-   if(button.disabled) return;
+   if(button.disabled || root?.dataset.cameraBusy === '1' || root?.dataset.manualLookup === '1' || !document.getElementById('v16-confirm')?.hidden || !document.getElementById('v15-manual-modal')?.hidden || !document.getElementById('v15-non-system-modal')?.hidden) return;
    button.disabled = true;
+   if(root)root.dataset.legacySaving='1';
+   document.activeElement?.blur();
    status.textContent = 'Menyimpan qty dan foto...';
    try {
      const res = await fetch(form.action, {method:'POST',headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'},body:new FormData(form)});
      const data = await res.json();
      if (!res.ok || !data.ok) throw new Error(Object.values(data.errors || {}).flat()[0] || data.message || 'Gagal menyimpan');
      status.textContent = 'Berhasil: ' + data.item_code + ' · Qty ' + data.qty + '. Foto tersimpan.';
+     window.dispatchEvent(new CustomEvent('checker:scan-saved',{detail:{...data,qty:data.qty??form.elements.qty.value,uom_code:data.uom_code||'satuan terkecil'}}));
      form.reset(); preview.hidden = true;
      if(photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = null;
    } catch(err) { status.textContent = 'Gagal: ' + (err.message || 'Terjadi kesalahan'); }
-   finally { button.disabled = false; }
+   finally { button.disabled = false; if(root)root.dataset.legacySaving='0'; }
  });
 })();
 </script>

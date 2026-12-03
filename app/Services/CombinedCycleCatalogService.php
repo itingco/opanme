@@ -11,7 +11,7 @@ class CombinedCycleCatalogService
     {
     }
 
-    public function findItemsByCodes(string $sourceDatabase, array $itemCodes): array
+    public function findItemsByCodes(string $sourceDatabase, array $itemCodes, bool $activeSmiOnly = false): array
     {
         $codes = array_values(array_unique(array_filter(
             array_map(static fn ($code): string => mb_strtoupper(trim((string) $code)), $itemCodes),
@@ -20,6 +20,10 @@ class CombinedCycleCatalogService
         if ($codes === []) return [];
 
         $connection = DB::connection($this->resolver->connectionName($sourceDatabase));
+        // Manual checker lookup only. Opening/closing snapshots must continue to
+        // resolve historical ERP identities (including disabled items).
+        $activeFilter = $activeSmiOnly && strtoupper(trim($sourceDatabase)) === 'AS_SMI'
+            ? 'AND I.Disabled = 0' : '';
         $result = [];
         foreach (array_chunk($codes, 400) as $chunk) {
             $placeholders = implode(',', array_fill(0, count($chunk), '?'));
@@ -36,6 +40,7 @@ class CombinedCycleCatalogService
                     NULLIF(I.UOMID1, 0)
                 )
                 WHERE UPPER(LTRIM(RTRIM(I.ItemCode))) IN ({$placeholders})
+                {$activeFilter}
                 ORDER BY I.ItemCode
             SQL, $chunk);
             foreach ($rows as $row) {

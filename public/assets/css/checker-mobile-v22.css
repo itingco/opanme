@@ -1,0 +1,65 @@
+/* Mobile-first quantity entry: existing input remains the validation/payload source. */
+.checker-qty-native[data-enhanced]{display:none!important}
+.checker-qty-control{display:grid;gap:8px;min-width:0;margin:4px 0 10px;color:#172b4d}
+.checker-qty-row{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;align-items:stretch}
+.checker-qty-control button,.checker-keypad button{font:inherit;color:#172b4d;border:1px solid #cbd5e1;border-radius:10px;background:#fff;cursor:pointer;min-height:44px;touch-action:manipulation;padding:8px;box-sizing:border-box}
+.checker-qty-row>[data-delta]{font-size:28px;font-weight:700;background:#eaf0f7}
+.checker-qty-control .checker-primary,.checker-keypad .checker-primary{background:#1d4ed8;border-color:#1d4ed8;color:white;font-weight:700}
+.checker-qty-control button:disabled,.checker-keypad button:disabled{opacity:.45;cursor:not-allowed}
+.checker-qty-control .checker-qty-display{border:2px solid #93b4ed;min-height:68px;display:grid;justify-items:center;align-content:center;gap:2px;overflow-wrap:anywhere}
+.checker-qty-display strong{font-size:clamp(19px,5vw,29px);line-height:1.15;font-variant-numeric:tabular-nums;color:#1d4ed8;max-width:100%;word-break:break-all}
+.checker-qty-display small{font-size:11px;color:#64748b}
+.checker-qty-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.checker-qty-shortcuts button{font-weight:700;color:#1d4ed8;background:#f8fafc}
+.checker-keypad-overlay[hidden]{display:none!important}
+.checker-keypad-overlay{position:fixed;inset:0;z-index:3000;background:#0f172a99;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px max(10px,env(safe-area-inset-bottom));box-sizing:border-box}
+.checker-keypad{width:min(420px,100%);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:14px;background:white;border-radius:18px;color:#172b4d;box-shadow:0 10px 40px #0f172a55;box-sizing:border-box}
+.checker-keypad header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.checker-keypad header button{min-width:44px;font-size:22px}
+.checker-key-value{display:block;text-align:right;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;margin:8px 0;padding:12px;font-size:clamp(22px,6vw,34px);font-weight:750;color:#1d4ed8;word-break:break-all}
+.checker-key-message{color:#b91c1c;min-height:0;font-size:12px;margin:5px 0}
+.checker-key-message:empty{display:none}
+.checker-key-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.checker-key-grid button{font-size:23px;font-weight:650;background:#f1f5f9;min-height:48px}
+.checker-key-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:10px}
+body.checker-camera-open,body.checker-keypad-open{overflow:hidden}
+.checker-mobile-stats{padding:12px;background:#fff;border:1px solid #dbe4ee;border-radius:12px;display:grid;gap:10px;color:#172b4d}
+.checker-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.checker-stat-grid>div{display:grid;gap:3px;background:#f1f5f9;border-radius:9px;padding:10px}
+.checker-stat-grid small,.checker-last-scan small{font-size:12px;color:#64748b}
+.checker-stat-grid strong{font-size:25px;font-variant-numeric:tabular-nums}
+.checker-last-scan{display:grid;gap:3px;overflow-wrap:anywhere;border-top:1px solid #e2e8f0;padding-top:9px;font-size:13px}
+.checker-last-scan span{color:#475569}
+.scan-history-link[aria-disabled=true]{opacity:.5;pointer-events:none}
+#v15-checker .checker-code-panel{margin:0;padding:12px}
+#v15-checker .checker-code-panel .v15-code-row{margin-top:8px}
+#v15-checker .checker-code-panel .v15-inline{flex-direction:row;align-items:stretch}
+#v15-checker .checker-code-panel .v15-inline input{font-size:16px}
+#v15-checker .checker-code-panel .v15-inline .btn{white-space:nowrap;min-height:44px}
+/* Confirmation stays in the viewport, with the live camera available for optional evidence. */
+#v15-checker .v16-camera-panel.checker-confirming{position:fixed;inset:0;z-index:1050;margin:0;border:0;border-radius:0;background:#fff;display:flex;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain;padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));box-sizing:border-box}
+#v15-checker .checker-confirming .v16-header{display:flex;align-items:center;gap:8px;flex-shrink:0}
+#v15-checker .checker-confirming .v16-header h2{font-size:15px;margin:0}
+#v15-checker .checker-confirming .v16-header p{display:none}
+#v15-checker .checker-confirming .v16-live{margin:0}
+#v15-checker .checker-confirming .v16-video-wrap{flex-shrink:0;min-height:90px;height:clamp(90px,21dvh,200px);aspect-ratio:auto;width:100%;max-width:640px;align-self:center}
+#v15-checker .checker-confirming .v16-guides{display:none}
+#v15-checker .checker-confirming .v16-camera-actions{flex-direction:row;margin:0;flex-shrink:0}
+#v15-checker .checker-confirming .v16-camera-actions .btn{font-size:12px;padding:7px;min-height:36px}
+#v15-checker .checker-confirming #v16-camera-read{display:none}
+#v15-checker .checker-confirming #v16-camera-status{margin:0;flex-shrink:0;min-height:0;font-size:12px;overflow-wrap:anywhere}
+#v15-checker .checker-confirming #v16-confirm{margin:0;flex:1 0 220px;overflow:auto;overscroll-behavior:contain;min-height:0;padding:10px;background:#f8fafc;max-width:720px;width:100%;align-self:center;box-sizing:border-box}
+#v15-checker .checker-confirming #v16-confirm .v16-confirm-row{position:sticky;bottom:0;z-index:2;background:#f8fafc;padding:8px 0 0;box-shadow:0 -5px 8px #f8fafc}
+#v15-checker .checker-confirming #v16-confirm .v16-confirm-row .btn{min-height:48px}
+#v15-checker .checker-confirming #v21-photo-preview{max-height:130px}
+#v15-checker .checker-confirming #v16-ai-code{font-size:13px;padding:5px 8px;min-height:30px}
+#v15-checker .checker-confirming #v21-physical{margin:3px 0;font-size:12px}
+#v15-checker .checker-confirming #v21-photo-area{padding:8px;gap:5px}
+#v15-manual-modal .v15-dialog,#v15-non-system-modal .v15-dialog{max-height:calc(100dvh - 20px);overscroll-behavior:contain;box-sizing:border-box}
+#v15-manual-modal .non-system-actions,#v15-non-system-modal .non-system-actions{position:sticky;bottom:0;background:#fff;padding:10px 0 3px;z-index:2;box-shadow:0 -5px 10px #fff}
+#v15-manual-modal .non-system-actions .btn,#v15-non-system-modal .non-system-actions .btn{min-height:48px}
+#v15-manual-modal .v15-video-wrap{min-height:100px}
+#v15-manual-modal .v15-video-wrap video{max-height:160px}
+#v15-non-system-modal .non-system-grid{grid-template-columns:minmax(0,1fr)}
+@media(min-width:761px){.checker-keypad-overlay{align-items:center}#v15-checker .v16-camera-panel.checker-confirming{inset:3vh max(12px,calc((100vw - 760px)/2));border-radius:16px;box-shadow:0 0 0 100vmax #0f172a99}}
+@media(max-height:480px){.checker-keypad{padding:8px}.checker-key-grid button{min-height:32px;padding:3px;font-size:19px}.checker-key-value{padding:6px;margin:4px 0}.checker-key-actions{margin-top:5px}}

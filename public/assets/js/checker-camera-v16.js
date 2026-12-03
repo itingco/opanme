@@ -58,8 +58,9 @@
     }
     function ignoreWebQr(value) { return /^https?:\/\//i.test(String(value || '').trim()); }
     function fmt(n) { return Number(n).toLocaleString('id-ID',{maximumFractionDigits:4,useGrouping:true}); }
-    function validQty() { return qty.value !== '' && qty.checkValidity() && Number.isFinite(Number(qty.value)) && Number(qty.value)>0 && Number(qty.value)<=999999999 && !!item && Number(qty.value)*Number(item.ratio)<=999999999999 && Number(qty.value)*Number(item.ratio)>=0.0001; }
+    function validQty() { return qty.value !== '' && qty.validity.valid && Number.isFinite(Number(qty.value)) && Number(qty.value)>0 && Number(qty.value)<=999999999 && !!item && Number(qty.value)*Number(item.ratio)<=999999999999 && Number(qty.value)*Number(item.ratio)>=0.0001; }
     function sync() {
+      root.dataset.cameraBusy = busy ? '1' : '0';
       start.disabled = opening || running || busy;
       stop.disabled = busy || (!running && !opening);
       read.disabled = !running || busy || !panel.hidden;
@@ -71,7 +72,7 @@
       qty.disabled = busy || !item;
       capture.disabled = busy || !running || !item || !item.photo_allowed;
       removePhoto.disabled = busy;
-      $('v15-check').disabled = busy || !panel.hidden;
+      $('v15-check').disabled = busy || !panel.hidden || root.dataset.manualLookup === '1';
       $('v21-physical').textContent = validQty() ? ('Qty terkecil yang dicatat: '+fmt(Number(qty.value)*Number(item.ratio))) : 'Masukkan qty yang valid.';
     }
     function clearPhoto() {
@@ -113,14 +114,14 @@
       } catch(e) {
         detail.textContent = 'Tidak dapat dikonfirmasi: '+e.message;
         setStatus('Scan ditolak: '+e.message); setFeedback(false,'Scan ditolak',e.message);
-      } finally { sync(); panel.scrollIntoView({behavior:'auto',block:'nearest'}); }
+      } finally { sync(); if (!panel.hidden) { if (panel.closest('.checker-confirming')) panel.scrollTop=0; else panel.scrollIntoView({behavior:'auto',block:'nearest'}); } }
     }
     async function onDecoded(raw) {
       const code = String(raw || '').trim();
       if (!code || ignoreWebQr(code) || !running) return;
       const now = Date.now();
       if (code === blockedCode && now-lastSeenAt < 1500) { lastSeenAt = now; return; }
-      if (busy || !manualModal.hidden || !nsModal.hidden || !panel.hidden) return;
+      if (busy || root.dataset.manualLookup === '1' || root.dataset.legacySaving === '1' || document.body.classList.contains('checker-keypad-open') || document.activeElement === $('v15-code') || document.activeElement?.closest('#manual-photo-count-form') || !manualModal.hidden || !nsModal.hidden || !panel.hidden) return;
       busy = true; sync();
       try { await openConfirmation(code); }
       finally { busy = false; sync(); }
@@ -185,7 +186,7 @@
     start.addEventListener('click',beginCamera);
     stop.addEventListener('click',()=>{stopCamera();setStatus('Kamera dimatikan.');});
     read.addEventListener('click',async()=>{
-      if (busy || !panel.hidden) return;
+      if (busy || root.dataset.manualLookup === '1' || root.dataset.legacySaving === '1' || !panel.hidden) return;
       let frame;
       try { frame=snapshot(); } catch(e) {setStatus(e.message);return;}
       busy=true;sync();setStatus('Membaca barcode dari foto...');
@@ -217,10 +218,11 @@
       try {
         const data=await post(root.dataset.scanUrl,{barcode,qty:qty.value,...(photo?{photo}:{})});
         if (!data.ok) throw new Error('Barang tidak lagi dapat dikonfirmasi. Batal lalu scan ulang.');
+        window.dispatchEvent(new CustomEvent('checker:scan-saved',{detail:data}));
         block(barcode);closePanel();
         setFeedback(true,'Scan berhasil',data.item_code+' · '+fmt(data.qty)+' '+data.uom_code+' (qty terkecil '+fmt(data.physical_qty)+')'+(data.photo_saved?' · Foto tersimpan':''));
         setStatus('Tersimpan. Jauhkan barcode dari kamera sebelum scan barang berikutnya.');beep();
-      } catch(e) {setStatus('Gagal menyimpan: '+e.message);setFeedback(false,'Scan ditolak',e.message);}
+      } catch(e) {setStatus('Gagal menyimpan: '+e.message);$('v21-photo-status').textContent='Gagal menyimpan: '+e.message;setFeedback(false,'Scan ditolak',e.message);}
       finally {busy=false;sync();}
     });
     cancel.addEventListener('click',()=>{if(busy)return;block(resultCode.value);closePanel();setStatus('Dibatalkan. Tidak ada stok yang dicatat.');});
@@ -230,7 +232,7 @@
     $('v15-ai-confirm')?.addEventListener('click',async e=>{
       e.preventDefault();e.stopImmediatePropagation();
       const value=$('v15-ai-value').value.trim();
-      if(busy||!value||ignoreWebQr(value))return;
+      if(busy||root.dataset.manualSaving==='1'||!value||ignoreWebQr(value))return;
       $('v15-close').click();busy=true;sync();
       try {await openConfirmation(value);} finally {busy=false;sync();}
     },true);

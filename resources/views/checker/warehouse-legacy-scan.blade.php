@@ -32,7 +32,4 @@ window.LEGACY_PHOTO_AI_URL = @json(route('warehouse.legacy.photo.read', $session
 </script>
 @endpush
 
-@section('content')
-    @parent
-    @include('checker.partials_manual_count')
-@endsection
+{{-- The shared checker.scan view already includes the manual item lookup and photo confirmation. --}}

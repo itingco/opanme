@@ -72,7 +72,7 @@
         </div>
     </section>
     @if(\Illuminate\Support\Facades\Route::has($legacy ? 'warehouse.legacy.history.index' : 'checker.history.index'))
-    <a class="btn scan-history-link" href="{{ route($legacy ? 'warehouse.legacy.history.index' : 'checker.history.index', ['cycle_id' => $session->cycle_id]) }}">History Scan Cycle Ini</a>
+    <a class="btn scan-history-link" href="{{ route($legacy ? 'warehouse.legacy.history.index' : 'checker.history.index', ['cycle_id' => $session->cycle_id]) }}">History Scan Saya (Cycle Ini)</a>
     @endif
 </div>
 <div id="v15-manual-modal" class="non-system-modal" hidden>
@@ -130,7 +130,8 @@
 </style>
 @endpush
 @push('scripts')
-<script src="{{ asset('assets/js/checker-mobile-v22.js') }}?v=22.0" defer></script>
-<script src="{{ asset('assets/js/checker-manual-v15.js') }}?v=22.0" defer></script>
-<script src="{{ asset('assets/js/checker-camera-v16.js') }}?v=22.0" defer></script>
+<script src="{{ asset('assets/js/checker-sounds-v27.js') }}?v=27.0" defer></script>
+<script src="{{ asset('assets/js/checker-mobile-v22.js') }}?v=27.0" defer></script>
+<script src="{{ asset('assets/js/checker-manual-v15.js') }}?v=27.0" defer></script>
+<script src="{{ asset('assets/js/checker-camera-v16.js') }}?v=27.0" defer></script>
 @endpush

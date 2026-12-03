@@ -15,7 +15,7 @@
     const lookupResult = $('v15-lookup-result');
     const fb = $('v15-feedback');
     let selected = null, photo = '', stream = null, busy = false, querying = false, generation = 0;
-    let audioContext = null, nsSaving = false;
+    let nsSaving = false;
     const saved = data => window.dispatchEvent(new CustomEvent('checker:scan-saved', {detail:data}));
     const status = (target, text) => { if (target) target.textContent = text; };
     const flash = (title, detail, success = true) => {
@@ -26,30 +26,14 @@
     };
     async function dataFrom(response) {
       let payload = {};
-      try { payload = await response.json(); } catch (_) {}
+      try { payload = await response.json(); } catch (_) { throw new Error('Server tidak mengembalikan JSON (HTTP ' + response.status + ').'); }
       if (!response.ok || payload.ok === false) {
         const errors = payload.errors ? Object.values(payload.errors).flat() : [];
         throw new Error(errors[0] || payload.message || ('HTTP ' + response.status));
       }
       return payload;
     }
-    function beep() {
-      try {
-        audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
-        if (audioContext.state === 'suspended') audioContext.resume();
-        [900, 1250].forEach((freq, index) => {
-          const osc = audioContext.createOscillator(), gain = audioContext.createGain();
-          const begin = audioContext.currentTime + index * .11;
-          osc.type = 'square'; osc.frequency.value = freq;
-          gain.gain.setValueAtTime(.0001, begin);
-          gain.gain.exponentialRampToValueAtTime(.16, begin + .012);
-          gain.gain.exponentialRampToValueAtTime(.0001, begin + .105);
-          osc.connect(gain); gain.connect(audioContext.destination);
-          osc.start(begin); osc.stop(begin + .12);
-        });
-      } catch (e) { console.debug('Audio blocked', e); }
-      if (navigator.vibrate) navigator.vibrate([90, 40, 90]);
-    }
+    const sound = kind => window.CheckerSounds?.play(kind);
     function sync() {
       root.dataset.manualSaving = busy ? '1' : '0';
       save.disabled = busy || !selected || !photo || !qty.validity.valid;
@@ -79,7 +63,7 @@
       e.preventDefault();
       if (querying || busy || root.dataset.cameraBusy === '1' || root.dataset.legacySaving === '1' || !$('v16-confirm').hidden || !nsModal.hidden || !modal.hidden) return;
       const value = code.value.trim();
-      if (!value) return;
+      if (!value) { sound('error'); return; }
       querying = true; root.dataset.manualLookup = '1'; check.disabled = true; code.blur();
       const seq = ++generation;
       status(lookupResult, 'Memeriksa kode barang pada warehouse dan cycle aktif...');
@@ -88,6 +72,7 @@
         url.searchParams.set('item_code', value);
         const item = await dataFrom(await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }));
         if (seq !== generation) return;
+        if (item.ok !== true || !item.item_code) throw new Error(item.message || 'Barang tidak ditemukan.');
         selected = item; photo = ''; qty.value = ''; preview.hidden = true; preview.removeAttribute('src');
         aiInput.value = ''; aiConfirm.disabled = true; status(aiStatus, '');
         status($('v15-item-code'), item.item_code);
@@ -96,8 +81,8 @@
         status(saveStatus, 'Qty dan foto wajib sebelum menyimpan.');
         status(cameraStatus, 'Aktifkan kamera untuk mengambil bukti fisik barang.');
         status(lookupResult, 'Kode ditemukan: ' + item.item_code);
-        retake.hidden = true; sync(); modal.hidden = false; document.body.classList.add('modal-open');
-      } catch (error) { status(lookupResult, error.message); flash('Kode tidak ditemukan', error.message, false); }
+        retake.hidden = true; sync(); modal.hidden = false; document.body.classList.add('modal-open'); sound('found');
+      } catch (error) { status(lookupResult, error.message); flash('Kode tidak ditemukan', error.message, false); sound('error'); }
       finally { querying = false; root.dataset.manualLookup = '0'; check.disabled = false; }
     });
     $('v15-close')?.addEventListener('click', () => { if (!busy) closeManual(); });
@@ -106,7 +91,7 @@
     start?.addEventListener('click', async () => {
       if (stream || busy) return;
       if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
-        status(cameraStatus, 'Kamera memerlukan HTTPS atau localhost dan browser yang mendukung getUserMedia.'); return;
+        status(cameraStatus, 'Kamera memerlukan HTTPS atau localhost dan browser yang mendukung getUserMedia.'); sound('error'); return;
       }
       start.disabled = true; status(cameraStatus, 'Meminta izin kamera...');
       try {
@@ -123,7 +108,7 @@
         let msg = error.message || 'Tidak dapat membuka kamera.';
         if (error.name === 'NotAllowedError') msg = 'Izin kamera ditolak. Izinkan kamera melalui pengaturan browser.';
         if (error.name === 'NotReadableError') msg = 'Kamera sedang digunakan aplikasi lain.';
-        status(cameraStatus, msg);
+        status(cameraStatus, msg); sound('error');
       }
     });
     captureBtn?.addEventListener('click', () => {
@@ -132,7 +117,7 @@
         photo = snapshot().data;
         preview.src = photo; preview.hidden = false; retake.hidden = false;
         status(cameraStatus, 'Foto berhasil diambil dari kamera aktif.'); sync();
-      } catch (e) { status(cameraStatus, e.message); }
+      } catch (e) { status(cameraStatus, e.message); sound('error'); }
     });
     retake?.addEventListener('click', () => { if (busy) return; photo = ''; preview.hidden = true; retake.hidden = true; status(cameraStatus, 'Foto dihapus. Silakan ambil foto ulang.'); sync(); });
     $('v15-save-form')?.addEventListener('submit', async e => {
@@ -144,15 +129,16 @@
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
           body: JSON.stringify({ item_code: selected.item_code, qty: qty.value, photo }),
         }));
+        if (result.ok !== true) throw new Error(result.message || 'Penyimpanan belum dikonfirmasi server.');
         saved({item_code:result.item_code||selected.item_code,item_name:result.item_name||selected.item_name,qty:result.qty??qty.value,uom_code:result.uom_code||'satuan terkecil'});
         closeManual(); code.value = ''; status(lookupResult, '');
-        flash('Tersimpan', result.item_code + ' — Qty ' + result.qty); beep();
-      } catch (error) { status(saveStatus, 'Gagal: ' + error.message); }
+        flash('Tersimpan', result.item_code + ' — Qty ' + result.qty); sound('saved');
+      } catch (error) { status(saveStatus, 'Gagal: ' + error.message); sound('error'); }
       finally { busy = false; sync(); }
     });
     $('v15-ai-read')?.addEventListener('click', async () => {
       let frame;
-      try { frame = snapshot(); } catch (e) { status(aiStatus, e.message); return; }
+      try { frame = snapshot(); } catch (e) { status(aiStatus, e.message); sound('error'); return; }
       status(aiStatus, 'Membaca frame kamera...'); aiInput.value = ''; aiConfirm.disabled = true;
       try {
         let value = '';
@@ -173,12 +159,13 @@
         }
         aiInput.value = value; aiConfirm.disabled = !value;
         status(aiStatus, value ? 'Periksa hasil baca. Konfirmasi bila sudah benar.' : 'Belum ada barcode yang terbaca.');
-      } catch (e) { status(aiStatus, e.message); }
+        if (!value) sound('error');
+      } catch (e) { status(aiStatus, e.message); sound('error'); }
     });
     aiInput?.addEventListener('input', () => { aiConfirm.disabled = !aiInput.value.trim(); });
     aiConfirm?.addEventListener('click', async () => {
       const value = aiInput.value.trim();
-      if (!/^[A-Za-z0-9._~\/-]{1,150}$/.test(value)) { status(aiStatus, 'Kode tidak valid.'); return; }
+      if (!/^[A-Za-z0-9._~\/-]{1,150}$/.test(value)) { status(aiStatus, 'Kode tidak valid.'); sound('error'); return; }
       aiConfirm.disabled = true; status(aiStatus, 'Mengirim hasil baca ke proses scan...');
       try {
         const result = await dataFrom(await fetch(root.dataset.scanUrl, {
@@ -194,11 +181,12 @@
           $('v15-ns-uom').value = result.uom_code || 'PCS';
           $('v15-ns-smallest').value = result.smallest_uom_code || 'PCS';
           $('v15-ns-ratio').value = result.ratio_to_smallest || '1';
-          status($('v15-ns-status'), 'Barang tidak ditemukan di master. Lengkapi form untuk mencatat sebagai Non-System.');
+          status($('v15-ns-status'), 'Barang tidak ditemukan di master. Lengkapi form untuk mencatat sebagai Non-System.'); sound('error');
         } else {
-          saved(result); closeManual(); code.value = ''; flash('Scan berhasil', (result.item_code || value) + ' · ' + (result.item_name || '')); beep();
+          if (result.ok !== true) throw new Error(result.message || 'Penyimpanan belum dikonfirmasi server.');
+          saved(result); closeManual(); code.value = ''; flash('Scan berhasil', (result.item_code || value) + ' · ' + (result.item_name || '')); sound('saved');
         }
-      } catch (e) { status(aiStatus, 'Gagal: ' + e.message); }
+      } catch (e) { status(aiStatus, 'Gagal: ' + e.message); sound('error'); }
       finally { aiConfirm.disabled = false; }
     });
     function closeNs() { if (nsSaving) return; nsModal.hidden = true; document.body.classList.remove('modal-open'); }
@@ -221,9 +209,10 @@
             smallest_uom_code: $('v15-ns-smallest').value, ratio_to_smallest: $('v15-ns-ratio').value,
           }),
         }));
+        if (result.ok !== true) throw new Error(result.message || 'Penyimpanan belum dikonfirmasi server.');
         saved({item_code:result.item_code||$('v15-ns-barcode').value,item_name:result.item_name||$('v15-ns-name').value,qty:result.qty??$('v15-ns-qty').value,uom_code:result.uom_code||$('v15-ns-uom').value});
-        nsSaving=false; closeNs(); flash('Non-System tersimpan', result.item_code + ' · ' + result.item_name); beep();
-      } catch (err) { status($('v15-ns-status'), err.message); }
+        nsSaving=false; closeNs(); flash('Non-System tersimpan', result.item_code + ' · ' + result.item_name); sound('saved');
+      } catch (err) { status($('v15-ns-status'), err.message); sound('error'); }
       finally { nsSaving = false; root.dataset.nsSaving = '0'; button.disabled = false; $('v15-ns-close').disabled = false; $('v15-ns-cancel').disabled = false; }
     });
     document.addEventListener('keydown', e => {

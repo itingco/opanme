@@ -132,11 +132,8 @@
     if(legacyQty){observer.observe(legacyQty.form.querySelector('[type=submit]'),{attributes:true,attributeFilter:['disabled']});}
     root.addEventListener('click',e=>{if(e.target.closest('.scan-history-link[aria-disabled=true]'))e.preventDefault();});
     // Counter updates occur only after a successful server response from existing scan handlers.
-    window.addEventListener('checker:scan-saved', e=>{
-      const d=e.detail||{};
-      for(const id of ['checker-rack-count','checker-cycle-count']){const el=$(id);if(el)el.textContent=String(Number(el.textContent||0)+1);}
-      $('checker-last-item').textContent=[d.item_code,d.item_name].filter(Boolean).join(' · ')||'Barang tersimpan';
-      $('checker-last-detail').textContent=[d.qty==null?'':String(d.qty)+(d.uom_code?' '+d.uom_code:''),root.querySelector('.location-chip strong')?.textContent,new Date().toLocaleTimeString('id-ID')].filter(Boolean).join(' · ');
+    window.addEventListener('checker:scan-saved', ()=>{
+      for(const id of ['checker-rack-count','checker-rack-total-count']){const el=$(id);if(el)el.textContent=String(Number(el.textContent||0)+1);}
     });
     syncPanels();
   }

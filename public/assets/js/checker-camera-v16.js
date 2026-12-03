@@ -14,7 +14,7 @@
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     let controls = null, media = null, detectorTimer = null, reader = null;
     let running = false, opening = false, busy = false, decoding = false, autoResume = false;
-    let generation = 0, successTimer = null, audio = null, item = null, photo = '';
+    let generation = 0, successTimer = null, item = null, photo = '';
     // Hold a continuously visible barcode after save/cancel. Moving it out of frame
     // and back (or explicitly using AI) permits a legitimate next count of the same SKU.
     let blockedCode = '', lastSeenAt = 0;
@@ -32,21 +32,7 @@
         box.querySelector('span').textContent = 'Arahkan barcode berikutnya, atau masukkan kode barang tanpa barcode.';
       }, 1800);
     };
-    function beep() {
-      try {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (Context) {
-          audio = audio || new Context(); audio.resume?.().catch(() => {});
-          [930,1350].forEach((hz,i) => {
-            const osc = audio.createOscillator(), gain = audio.createGain(), when = audio.currentTime + i*.13;
-            osc.type = 'square'; osc.frequency.value = hz; gain.gain.setValueAtTime(.0001,when);
-            gain.gain.exponentialRampToValueAtTime(.20,when+.012); gain.gain.exponentialRampToValueAtTime(.0001,when+.12);
-            osc.connect(gain).connect(audio.destination); osc.start(when); osc.stop(when+.13);
-          });
-        }
-      } catch (_) {}
-      navigator.vibrate?.([90,30,90]);
-    }
+    const sound = kind => window.CheckerSounds?.play(kind);
     async function parseResponse(response) {
       let data;
       try { data = await response.json(); } catch (_) { throw new Error('Server tidak mengembalikan JSON (HTTP '+response.status+').'); }
@@ -102,7 +88,7 @@
         url.searchParams.set('barcode',value);
         const info = await parseResponse(await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}}));
         if (info.requires_non_system) {
-          closePanel(); await stopCamera({preserveResume:true}); showNonSystem(info,value); return;
+          sound('error'); closePanel(); await stopCamera({preserveResume:true}); showNonSystem(info,value); return;
         }
         if (!info.ok) throw new Error(info.message || 'Barcode tidak ditemukan.');
         item = info; qty.value = String(info.qty);
@@ -111,17 +97,19 @@
         detail.textContent = 'Kode: '+info.item_code+' | Nama: '+(info.item_name || '-')+' | UOM: '+info.uom_code+' | Ratio: '+fmt(info.ratio)+' | Database: '+info.source_database;
         // No stock-system quantity or variance is returned/displayed to checker.
         setStatus('Barang cocok. Isi jumlah fisik dan konfirmasi untuk mencatat scan.');
+        sound(info.kind === 'NON-SYSTEM CYCLE' ? 'error' : 'found');
       } catch(e) {
         detail.textContent = 'Tidak dapat dikonfirmasi: '+e.message;
-        setStatus('Scan ditolak: '+e.message); setFeedback(false,'Scan ditolak',e.message);
+        setStatus('Scan ditolak: '+e.message); setFeedback(false,'Scan ditolak',e.message); sound('error');
       } finally { sync(); if (!panel.hidden) { if (panel.closest('.checker-confirming')) panel.scrollTop=0; else panel.scrollIntoView({behavior:'auto',block:'nearest'}); } }
     }
     async function onDecoded(raw) {
       const code = String(raw || '').trim();
-      if (!code || ignoreWebQr(code) || !running) return;
+      if (!code || !running) return;
       const now = Date.now();
       if (code === blockedCode && now-lastSeenAt < 1500) { lastSeenAt = now; return; }
       if (busy || root.dataset.manualLookup === '1' || root.dataset.legacySaving === '1' || document.body.classList.contains('checker-keypad-open') || document.activeElement === $('v15-code') || document.activeElement?.closest('#manual-photo-count-form') || !manualModal.hidden || !nsModal.hidden || !panel.hidden) return;
+      if (ignoreWebQr(code)) { block(code); setStatus('QR website diabaikan.'); sound('error'); return; }
       busy = true; sync();
       try { await openConfirmation(code); }
       finally { busy = false; sync(); }
@@ -146,7 +134,7 @@
     }
     async function beginCamera() {
       if (running || opening || !manualModal.hidden || !nsModal.hidden) return;
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('Kamera membutuhkan HTTPS atau localhost dan izin kamera.'); return; }
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('Kamera membutuhkan HTTPS atau localhost dan izin kamera.'); sound('error'); return; }
       opening = true; sync(); setStatus('Meminta izin kamera belakang...');
       const token = ++generation;
       try {
@@ -180,7 +168,7 @@
         running = true; autoResume = true;
         setStatus(panel.hidden?'Kamera aktif. Arahkan barcode atau gunakan AI.':'Kamera aktif. Anda dapat mengambil foto bukti.');
       } catch(e) {
-        if (token===generation) { await stopCamera(); setStatus('Kamera gagal: '+(e.name==='NotAllowedError'?'izin kamera ditolak':e.message)); }
+        if (token===generation) { await stopCamera(); setStatus('Kamera gagal: '+(e.name==='NotAllowedError'?'izin kamera ditolak':e.message)); sound('error'); }
       } finally { if (token===generation) { opening=false; sync(); } }
     }
     start.addEventListener('click',beginCamera);
@@ -188,7 +176,7 @@
     read.addEventListener('click',async()=>{
       if (busy || root.dataset.manualLookup === '1' || root.dataset.legacySaving === '1' || !panel.hidden) return;
       let frame;
-      try { frame=snapshot(); } catch(e) {setStatus(e.message);return;}
+      try { frame=snapshot(); } catch(e) {setStatus(e.message);sound('error');return;}
       busy=true;sync();setStatus('Membaca barcode dari foto...');
       try {
         let value='';
@@ -200,15 +188,15 @@
           const data=await post(root.dataset.cameraAiUrl,{image:frame.data});value=String(data.value||'').trim();
         }
         if (!value) throw new Error('Tidak ada kode yang berhasil dibaca. Coba foto ulang.');
-        if (ignoreWebQr(value)) {setStatus('QR website diabaikan.');return;}
+        if (ignoreWebQr(value)) {setStatus('QR website diabaikan.');sound('error');return;}
         await openConfirmation(value);
-      } catch(e) {setStatus('Pembacaan foto gagal: '+e.message);}
+      } catch(e) {setStatus('Pembacaan foto gagal: '+e.message);sound('error');}
       finally {busy=false;sync();}
     });
     qty.addEventListener('input',sync);
     capture.addEventListener('click',()=>{
       try {photo=snapshot().data;preview.src=photo;preview.hidden=false;removePhoto.hidden=false;$('v21-photo-status').textContent='Foto bukti siap disimpan bersama Qty.';}
-      catch(e) {$('v21-photo-status').textContent=e.message;}
+      catch(e) {$('v21-photo-status').textContent=e.message;sound('error');}
     });
     removePhoto.addEventListener('click',clearPhoto);
     confirm.addEventListener('click',async()=>{
@@ -221,8 +209,8 @@
         window.dispatchEvent(new CustomEvent('checker:scan-saved',{detail:data}));
         block(barcode);closePanel();
         setFeedback(true,'Scan berhasil',data.item_code+' · '+fmt(data.qty)+' '+data.uom_code+' (qty terkecil '+fmt(data.physical_qty)+')'+(data.photo_saved?' · Foto tersimpan':''));
-        setStatus('Tersimpan. Jauhkan barcode dari kamera sebelum scan barang berikutnya.');beep();
-      } catch(e) {setStatus('Gagal menyimpan: '+e.message);$('v21-photo-status').textContent='Gagal menyimpan: '+e.message;setFeedback(false,'Scan ditolak',e.message);}
+        setStatus('Tersimpan. Jauhkan barcode dari kamera sebelum scan barang berikutnya.');sound('saved');
+      } catch(e) {setStatus('Gagal menyimpan: '+e.message);$('v21-photo-status').textContent='Gagal menyimpan: '+e.message;setFeedback(false,'Scan ditolak',e.message);sound('error');}
       finally {busy=false;sync();}
     });
     cancel.addEventListener('click',()=>{if(busy)return;block(resultCode.value);closePanel();setStatus('Dibatalkan. Tidak ada stok yang dicatat.');});
@@ -232,7 +220,8 @@
     $('v15-ai-confirm')?.addEventListener('click',async e=>{
       e.preventDefault();e.stopImmediatePropagation();
       const value=$('v15-ai-value').value.trim();
-      if(busy||root.dataset.manualSaving==='1'||!value||ignoreWebQr(value))return;
+      if(busy||root.dataset.manualSaving==='1')return;
+      if(!value||ignoreWebQr(value)){ $('v15-ai-status').textContent='Kode tidak valid atau QR website.'; sound('error'); return; }
       $('v15-close').click();busy=true;sync();
       try {await openConfirmation(value);} finally {busy=false;sync();}
     },true);

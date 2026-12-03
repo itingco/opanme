@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\CycleWarehouse;
+use App\Models\DiscoveredScanTransaction;
+use App\Models\StockOpnameDiscoveredItem;
 use App\Models\ScanSession;
 use App\Models\ScanTransaction;
 use App\Models\StockOpnameCycle;
@@ -48,12 +50,50 @@ class CheckerScanHistoryTest extends TestCase
         $this->get(route('checker.history.photo', [$otherCycle, $old->id]))->assertOk();
     }
 
-    private function recordScan(User $checker, StockOpnameCycle $cycle, string $code): ScanTransaction
+    public function test_warehouse_history_and_rack_counters_have_distinct_scope(): void
     {
+        $checker = User::factory()->create(['role' => User::ROLE_CHECKER_GUDANG]);
+        $other = User::factory()->create(['role' => User::ROLE_CHECKER_GUDANG]);
+        $cycle = StockOpnameCycle::factory()->create(['status' => StockOpnameCycle::STATUS_OPEN]);
         $warehouse = CycleWarehouse::factory()->create(['cycle_id' => $cycle->id]);
+        $mine = $this->recordScan($checker, $cycle, 'MINE-RACK', $warehouse);
+        $otherScan = $this->recordScan($other, $cycle, 'OTHER-RACK', $warehouse);
+        $this->recordScan($checker, $cycle, 'MINE-ANOTHER-RACK', $warehouse, 'RAK B-01');
+        $session = ScanSession::findOrFail($mine->scan_session_id);
+        $otherSession = ScanSession::findOrFail($otherScan->scan_session_id);
+        foreach ([[$checker, $session, 'MINE-NON-SYSTEM'], [$other, $otherSession, 'OTHER-NON-SYSTEM']] as [$owner, $scanSession, $code]) {
+            $item = StockOpnameDiscoveredItem::create([
+                'cycle_id' => $cycle->id, 'alias_code' => $code, 'item_name' => $code,
+                'default_uom_code' => 'PCS', 'smallest_uom_code' => 'PCS',
+                'default_ratio_to_smallest' => 1, 'created_by' => $owner->id,
+            ]);
+            DiscoveredScanTransaction::create([
+                'cycle_id' => $cycle->id, 'discovered_item_id' => $item->id,
+                'scan_session_id' => $scanSession->id, 'warehouse_id' => $warehouse->id,
+                'checker_id' => $owner->id, 'location' => $scanSession->location,
+                'input_qty' => 1, 'input_uom_code' => 'PCS', 'smallest_uom_code' => 'PCS',
+                'ratio_used' => 1, 'physical_qty' => 1, 'scanned_at' => now(),
+            ]);
+        }
+        $this->actingAs($checker)->get(route('warehouse.legacy.history.index', [
+            'cycle_id' => $cycle->id, 'checker_id' => $other->id,
+        ]))->assertOk()->assertSee('MINE-RACK')->assertSee('MINE-ANOTHER-RACK')
+            ->assertSee('MINE-NON-SYSTEM')->assertDontSee('OTHER-RACK')->assertDontSee('OTHER-NON-SYSTEM');
+        $this->get(route('warehouse.legacy.history.photo', [$cycle, $otherScan->id]))->assertNotFound();
+
+        $html = view('checker.partials_mobile_scan_stats', compact('session'))->render();
+        $this->assertStringContainsString('id="checker-rack-count">2</strong>', $html);
+        $this->assertStringContainsString('id="checker-rack-total-count">4</strong>', $html);
+        $this->assertStringNotContainsString('checker-last-item', $html);
+        $this->assertStringNotContainsString('OTHER-RACK', $html);
+    }
+
+    private function recordScan(User $checker, StockOpnameCycle $cycle, string $code, ?CycleWarehouse $warehouse = null, string $location = 'RAK A-01'): ScanTransaction
+    {
+        $warehouse ??= CycleWarehouse::factory()->create(['cycle_id' => $cycle->id]);
         $session = ScanSession::create([
             'cycle_id' => $cycle->id, 'warehouse_id' => $warehouse->id, 'checker_id' => $checker->id,
-            'location' => 'RAK A-01', 'started_at' => now()->subHour(), 'ended_at' => now(),
+            'location' => $location, 'started_at' => now()->subHour(), 'ended_at' => now(),
         ]);
         return ScanTransaction::create([
             'cycle_id' => $cycle->id, 'warehouse_id' => $warehouse->id, 'checker_id' => $checker->id,

@@ -35,9 +35,9 @@ class CycleController extends Controller
 {
     private const SUMMARY_RESULT_FILTERS = [
         'all' => 'All',
-        'matched' => 'Sesuai',
-        'unscanned_variance' => 'Selisih belum scan fisik',
-        'scanned_variance' => 'Selisih setelah scan fisik',
+        'matched' => 'Cocok',
+        'unscanned' => 'Belum Scan Fisik',
+        'scanned_variance' => 'Selisih Setelah Scan Fisik',
     ];
 
     public function index(): View
@@ -305,7 +305,7 @@ class CycleController extends Controller
             $cycle,
             $this->filteredSummaryQuery($request, $cycle, $summary, $warehouseId, $resultFilter)->cursor(),
             $warehouse ? $warehouse->warehouse_code.' - '.$warehouse->warehouse_name : null,
-            in_array($resultFilter, ['unscanned_variance', 'scanned_variance'], true),
+            $resultFilter === 'scanned_variance',
             self::SUMMARY_RESULT_FILTERS[$resultFilter]
         );
 
@@ -332,7 +332,7 @@ class CycleController extends Controller
         ?int $warehouseId,
         string $resultFilter
     ): Builder {
-        $varianceOnly = in_array($resultFilter, ['unscanned_variance', 'scanned_variance'], true);
+        $varianceOnly = $resultFilter === 'scanned_variance';
         $query = $summary->query($cycle, $warehouseId, $varianceOnly);
 
         // scan_count counts actual scan records, including records with zero quantity.
@@ -341,11 +341,12 @@ class CycleController extends Controller
             case 'matched':
                 $query->whereRaw('ABS(summary_rows.variance) <= 0.00005');
                 break;
-            case 'unscanned_variance':
+            case 'unscanned':
                 $query->where('summary_rows.scan_count', '=', 0);
                 break;
             case 'scanned_variance':
-                $query->where('summary_rows.scan_count', '>', 0);
+                $query->whereRaw('ABS(summary_rows.variance) > 0.00005')
+                    ->where('summary_rows.scan_count', '>', 0);
                 break;
         }
 

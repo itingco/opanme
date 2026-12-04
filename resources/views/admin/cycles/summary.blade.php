@@ -1,6 +1,40 @@
 @extends('layouts.app')
 @section('title', 'Summary '.$cycle->cycle_no)
 
+@push('styles')
+<style>
+    .summary-toolbar { padding:16px 18px; }
+    .summary-toolbar-grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); gap:16px; align-items:start; }
+    .summary-filter { display:grid; grid-template-columns:minmax(220px,1.25fr) minmax(220px,1fr) minmax(190px,.8fr) auto; gap:12px; align-items:end; margin:0; }
+    .summary-filter > * { margin:0; }
+    .summary-filter select,
+    .summary-filter input[type='search'] { width:100%; min-height:44px; border-radius:10px; }
+    .summary-filter .btn { min-height:44px; padding-inline:18px; white-space:nowrap; }
+    .summary-search { display:block; }
+    .summary-export-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; justify-content:flex-start; }
+    .summary-export-actions > * { margin:0; }
+    .summary-export-actions .btn,
+    .summary-export-actions summary.btn { min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding-inline:16px; }
+    .summary-export-actions form { margin:0; }
+    .summary-export-actions details { margin:0; }
+    .summary-export-actions .non-system-admin-add[open] { flex:1 1 100%; }
+    .summary-export-actions .non-system-admin-form-wrap { margin-top:10px; }
+    @media (max-width: 1120px) {
+        .summary-toolbar-grid { grid-template-columns:minmax(0,1fr); }
+    }
+    @media (max-width: 820px) {
+        .summary-filter { grid-template-columns:1fr 1fr; }
+        .summary-filter .btn { width:100%; }
+    }
+    @media (max-width: 540px) {
+        .summary-filter { grid-template-columns:1fr; }
+        .summary-export-actions { flex-direction:column; }
+        .summary-export-actions .btn,
+        .summary-export-actions summary.btn { width:100%; }
+    }
+</style>
+@endpush
+
 @section('content')
 <div class="page-heading">
     <div>
@@ -77,23 +111,24 @@
 @endif
 
 <div class="summary-toolbar panel compact-panel">
-    <form class="filter-row summary-filter" method="GET">
-        <select name="warehouse_id">
-            <option value="">Semua Warehouse</option>
-            @foreach($cycle->warehouses as $wh)
-                <option value="{{ $wh->id }}" @selected($warehouseId === $wh->id)>{{ $wh->warehouse_code }} - {{ $wh->warehouse_name }}</option>
-            @endforeach
-        </select>
-        <label class="summary-search"><input type="search" name="search" value="{{ request('search') }}" placeholder="Cari item code / nama barang" aria-label="Cari item"></label>
-        <select name="result_filter" aria-label="Filter hasil stock opname">
-            @foreach($resultFilters as $value => $label)
-                <option value="{{ $value }}" @selected($resultFilter === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
-        <button class="btn" type="submit">Terapkan</button>
-    </form>
+    <div class="summary-toolbar-grid">
+        <form class="filter-row summary-filter" method="GET">
+            <select name="warehouse_id">
+                <option value="">Semua Warehouse</option>
+                @foreach($cycle->warehouses as $wh)
+                    <option value="{{ $wh->id }}" @selected($warehouseId === $wh->id)>{{ $wh->warehouse_code }} - {{ $wh->warehouse_name }}</option>
+                @endforeach
+            </select>
+            <label class="summary-search"><input type="search" name="search" value="{{ request('search') }}" placeholder="Cari item code / nama barang" aria-label="Cari item"></label>
+            <select name="result_filter" aria-label="Filter hasil stock opname">
+                @foreach($resultFilters as $value => $label)
+                    <option value="{{ $value }}" @selected($resultFilter === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <button class="btn" type="submit">Terapkan</button>
+        </form>
 
-    <div class="summary-export-actions">
+        <div class="summary-export-actions">
         @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_CLOSED)
             <details class="non-system-admin-add">
                 <summary class="btn non-system-add-btn">+ Barang Non-System</summary>
@@ -129,9 +164,10 @@
         @endif
         @include('admin.cycles.partials.summary-bulk-tools')
         <a class="btn excel-btn" href="{{ route('admin.cycles.summary.export', ['cycle' => $cycle, 'warehouse_id' => $warehouseId, 'search' => request('search'), 'result_filter' => $resultFilter]) }}">Export Excel</a>
-        @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
-            <a class="btn primary" href="{{ route('admin.cycles.final-report', $cycle) }}">Laporan Final PDF</a>
-        @endif
+            @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
+                <a class="btn primary" href="{{ route('admin.cycles.final-report', $cycle) }}">Laporan Final PDF</a>
+            @endif
+        </div>
     </div>
 </div>
 

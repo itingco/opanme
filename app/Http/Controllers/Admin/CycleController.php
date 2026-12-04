@@ -19,6 +19,7 @@ use App\Services\CycleSummaryService;
 use App\Services\ErpCatalogService;
 use App\Services\NonSystemQtyService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,13 @@ use UnexpectedValueException;
 
 class CycleController extends Controller
 {
+    private const SUMMARY_RESULT_FILTERS = [
+        'all' => 'All',
+        'matched' => 'Sesuai',
+        'unscanned_variance' => 'Selisih belum scan fisik',
+        'scanned_variance' => 'Selisih setelah scan fisik',
+    ];
+
     public function index(): View
     {
         return view('admin.cycles.index', [
@@ -265,16 +273,8 @@ class CycleController extends Controller
     public function summary(Request $request, StockOpnameCycle $cycle, CycleSummaryService $summary): View
     {
         $warehouseId = $request->integer('warehouse_id') ?: null;
-        $varianceOnly = $request->boolean('variance_only');
-        $search = trim((string) $request->query('search', ''));
-        $query = $summary->query($cycle, $warehouseId, $varianceOnly);
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('summary_rows.item_code', 'like', '%'.$search.'%')
-                  ->orWhere('summary_rows.item_name', 'like', '%'.$search.'%');
-            });
-        }
-        $rows = $query
+        $resultFilter = $this->summaryResultFilter($request);
+        $rows = $this->filteredSummaryQuery($request, $cycle, $summary, $warehouseId, $resultFilter)
             ->paginate(60)
             ->withQueryString();
 
@@ -282,7 +282,8 @@ class CycleController extends Controller
             'cycle' => $cycle->load(['warehouses', 'finalizer']),
             'rows' => $rows,
             'warehouseId' => $warehouseId,
-            'varianceOnly' => $varianceOnly,
+            'resultFilter' => $resultFilter,
+            'resultFilters' => self::SUMMARY_RESULT_FILTERS,
         ]);
     }
 
@@ -293,7 +294,7 @@ class CycleController extends Controller
         CycleSummaryExcelService $excel
     ): BinaryFileResponse {
         $warehouseId = $request->integer('warehouse_id') ?: null;
-        $varianceOnly = $request->boolean('variance_only');
+        $resultFilter = $this->summaryResultFilter($request);
         $warehouse = $warehouseId ? $cycle->warehouses()->findOrFail($warehouseId) : null;
 
         $filename = $cycle->cycle_no.'-summary-'.now()->format('Ymd-His').'.xlsx';
@@ -302,9 +303,10 @@ class CycleController extends Controller
         $excel->export(
             $path,
             $cycle,
-            $summary->query($cycle, $warehouseId, $varianceOnly)->cursor(),
+            $this->filteredSummaryQuery($request, $cycle, $summary, $warehouseId, $resultFilter)->cursor(),
             $warehouse ? $warehouse->warehouse_code.' - '.$warehouse->warehouse_name : null,
-            $varianceOnly
+            in_array($resultFilter, ['unscanned_variance', 'scanned_variance'], true),
+            self::SUMMARY_RESULT_FILTERS[$resultFilter]
         );
 
         return response()
@@ -312,6 +314,50 @@ class CycleController extends Controller
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ])
             ->deleteFileAfterSend(true);
+    }
+
+    private function summaryResultFilter(Request $request): string
+    {
+        $filter = $request->query('result_filter', 'all');
+
+        return is_string($filter) && array_key_exists($filter, self::SUMMARY_RESULT_FILTERS)
+            ? $filter
+            : 'all';
+    }
+
+    private function filteredSummaryQuery(
+        Request $request,
+        StockOpnameCycle $cycle,
+        CycleSummaryService $summary,
+        ?int $warehouseId,
+        string $resultFilter
+    ): Builder {
+        $varianceOnly = in_array($resultFilter, ['unscanned_variance', 'scanned_variance'], true);
+        $query = $summary->query($cycle, $warehouseId, $varianceOnly);
+
+        // scan_count counts actual scan records, including records with zero quantity.
+        // An admin override alone does not count as a physical scan.
+        switch ($resultFilter) {
+            case 'matched':
+                $query->whereRaw('ABS(summary_rows.variance) <= 0.00005');
+                break;
+            case 'unscanned_variance':
+                $query->where('summary_rows.scan_count', '=', 0);
+                break;
+            case 'scanned_variance':
+                $query->where('summary_rows.scan_count', '>', 0);
+                break;
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('summary_rows.item_code', 'like', '%'.$search.'%')
+                  ->orWhere('summary_rows.item_name', 'like', '%'.$search.'%');
+            });
+        }
+
+        return $query;
     }
 
     public function saveOverride(

@@ -17,7 +17,8 @@ class CycleSummaryExcelService
         StockOpnameCycle $cycle,
         iterable $rows,
         ?string $warehouseLabel,
-        bool $varianceOnly
+        bool $varianceOnly,
+        ?string $resultFilterLabel = null
     ): void {
         $sheetPath = tempnam(sys_get_temp_dir(), 'opname_sheet_');
         if ($sheetPath === false) {
@@ -25,7 +26,7 @@ class CycleSummaryExcelService
         }
 
         try {
-            $lastRow = $this->writeWorksheet($sheetPath, $cycle, $rows, $warehouseLabel, $varianceOnly);
+            $lastRow = $this->writeWorksheet($sheetPath, $cycle, $rows, $warehouseLabel, $varianceOnly, $resultFilterLabel);
             $this->writePackage($path, $sheetPath, $lastRow);
         } finally {
             @unlink($sheetPath);
@@ -37,7 +38,8 @@ class CycleSummaryExcelService
         StockOpnameCycle $cycle,
         iterable $rows,
         ?string $warehouseLabel,
-        bool $varianceOnly
+        bool $varianceOnly,
+        ?string $resultFilterLabel = null
     ): int {
         $handle = fopen($sheetPath, 'wb');
         if ($handle === false) {
@@ -93,7 +95,8 @@ class CycleSummaryExcelService
         ]);
         $this->writeRow($handle, 4, [
             ['value' => 'Filter Warehouse', 'style' => 4], ['value' => $warehouseLabel ?: 'Semua Warehouse'], null,
-            ['value' => 'Hanya Selisih', 'style' => 4], ['value' => $varianceOnly ? 'Ya' : 'Tidak'], null,
+            ['value' => $resultFilterLabel === null ? 'Hanya Selisih' : 'Filter Hasil', 'style' => 4],
+            ['value' => $resultFilterLabel ?? ($varianceOnly ? 'Ya' : 'Tidak')], null,
             ['value' => 'Exported At', 'style' => 4], ['value' => now()->format('Y-m-d H:i:s')],
         ]);
         $this->writeRow($handle, 6, array_map(fn ($header) => ['value' => $header, 'style' => 1], $headers));

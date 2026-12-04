@@ -37,7 +37,7 @@ class CycleSummaryService
      * Total SKU mengikuti baris summary final; "cocok" berarti variance = 0
      * setelah memperhitungkan override admin bila ada.
      *
-     * @return array{total_sku:int,matched_sku:int,variance_sku:int}
+     * @return array{total_sku:int,matched_sku:int,variance_sku:int,unscanned_sku:int,scanned_sku:int,unscanned_variance_sku:int,scanned_variance_sku:int}
      */
     public function stats(StockOpnameCycle $cycle, ?int $warehouseId = null): array
     {
@@ -48,7 +48,11 @@ class CycleSummaryService
             ->selectRaw(<<<'SQL'
                 COUNT(*) AS total_sku,
                 SUM(CASE WHEN ABS(variance) <= 0.00005 THEN 1 ELSE 0 END) AS matched_sku,
-                SUM(CASE WHEN ABS(variance) > 0.00005 THEN 1 ELSE 0 END) AS variance_sku
+                SUM(CASE WHEN ABS(variance) > 0.00005 THEN 1 ELSE 0 END) AS variance_sku,
+                SUM(CASE WHEN scan_count = 0 THEN 1 ELSE 0 END) AS unscanned_sku,
+                SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS scanned_sku,
+                SUM(CASE WHEN ABS(variance) > 0.00005 AND scan_count = 0 THEN 1 ELSE 0 END) AS unscanned_variance_sku,
+                SUM(CASE WHEN ABS(variance) > 0.00005 AND scan_count > 0 THEN 1 ELSE 0 END) AS scanned_variance_sku
             SQL)
             ->first();
 
@@ -56,6 +60,10 @@ class CycleSummaryService
             'total_sku' => (int) ($row->total_sku ?? 0),
             'matched_sku' => (int) ($row->matched_sku ?? 0),
             'variance_sku' => (int) ($row->variance_sku ?? 0),
+            'unscanned_sku' => (int) ($row->unscanned_sku ?? 0),
+            'scanned_sku' => (int) ($row->scanned_sku ?? 0),
+            'unscanned_variance_sku' => (int) ($row->unscanned_variance_sku ?? 0),
+            'scanned_variance_sku' => (int) ($row->scanned_variance_sku ?? 0),
         ];
     }
 

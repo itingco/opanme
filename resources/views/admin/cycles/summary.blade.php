@@ -85,7 +85,11 @@
             @endforeach
         </select>
         <label class="summary-search"><input type="search" name="search" value="{{ request('search') }}" placeholder="Cari item code / nama barang" aria-label="Cari item"></label>
-        <label class="check"><input type="checkbox" name="variance_only" value="1" @checked($varianceOnly)> Hanya selisih</label>
+        <select name="result_filter" aria-label="Filter hasil stock opname">
+            @foreach($resultFilters as $value => $label)
+                <option value="{{ $value }}" @selected($resultFilter === $value)>{{ $label }}</option>
+            @endforeach
+        </select>
         <button class="btn" type="submit">Terapkan</button>
     </form>
 
@@ -124,7 +128,7 @@
             </details>
         @endif
         @include('admin.cycles.partials.summary-bulk-tools')
-        <a class="btn excel-btn" href="{{ route('admin.cycles.summary.export', $cycle).(request()->getQueryString() ? '?'.request()->getQueryString() : '') }}">Export Excel</a>
+        <a class="btn excel-btn" href="{{ route('admin.cycles.summary.export', ['cycle' => $cycle, 'warehouse_id' => $warehouseId, 'search' => request('search'), 'result_filter' => $resultFilter]) }}">Export Excel</a>
         @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
             <a class="btn primary" href="{{ route('admin.cycles.final-report', $cycle) }}">Laporan Final PDF</a>
         @endif
@@ -137,6 +141,7 @@
         <span><strong>NON-SYSTEM</strong> = ada di fisik tetapi tidak ditemukan di ERP</span>
         <span><strong>Final Fisik</strong> = Override jika ada, selain itu Scan Fisik</span>
         <span><strong>Variance</strong> = Final Fisik - Opening ERP</span>
+        <span><strong>Belum scan</strong> = tidak ada transaksi scan fisik (0 scan), termasuk jika hanya ada override Admin</span>
     </div>
 
     <div class="table-wrap summary-table">

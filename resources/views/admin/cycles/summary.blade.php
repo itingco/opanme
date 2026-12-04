@@ -3,34 +3,42 @@
 
 @push('styles')
 <style>
-    .summary-toolbar { padding:16px 18px; }
-    .summary-toolbar-grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); gap:16px; align-items:start; }
-    .summary-filter { display:grid; grid-template-columns:minmax(220px,1.25fr) minmax(220px,1fr) minmax(190px,.8fr) auto; gap:12px; align-items:end; margin:0; }
-    .summary-filter > * { margin:0; }
-    .summary-filter select,
-    .summary-filter input[type='search'] { width:100%; min-height:44px; border-radius:10px; }
-    .summary-filter .btn { min-height:44px; padding-inline:18px; white-space:nowrap; }
-    .summary-search { display:block; }
-    .summary-export-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; justify-content:flex-start; }
-    .summary-export-actions > * { margin:0; }
-    .summary-export-actions .btn,
-    .summary-export-actions summary.btn { min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding-inline:16px; }
-    .summary-export-actions form { margin:0; }
-    .summary-export-actions details { margin:0; }
-    .summary-export-actions .non-system-admin-add[open] { flex:1 1 100%; }
-    .summary-export-actions .non-system-admin-form-wrap { margin-top:10px; }
-    @media (max-width: 1120px) {
-        .summary-toolbar-grid { grid-template-columns:minmax(0,1fr); }
-    }
-    @media (max-width: 820px) {
-        .summary-filter { grid-template-columns:1fr 1fr; }
-        .summary-filter .btn { width:100%; }
-    }
-    @media (max-width: 540px) {
-        .summary-filter { grid-template-columns:1fr; }
-        .summary-export-actions { flex-direction:column; }
-        .summary-export-actions .btn,
-        .summary-export-actions summary.btn { width:100%; }
+    /* Keep the filter and action rows independent of the viewport/sidebar width. */
+    .summary-toolbar.op-summary-toolbar { display:block; padding:16px; min-width:0; }
+    .op-summary-toolbar .summary-toolbar-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; width:100%; min-width:0; }
+    .op-summary-toolbar .summary-filter { display:flex; flex-wrap:wrap; align-items:stretch; gap:10px; margin:0; width:100%; min-width:0; }
+    .op-summary-toolbar .summary-filter > * { margin:0; min-width:0; box-sizing:border-box; }
+    .op-summary-toolbar .summary-filter > select[name="warehouse_id"] { flex:1 1 200px; width:0; min-width:0; }
+    .op-summary-toolbar .summary-filter > .summary-search { display:block; flex:1.25 1 220px; width:0; min-width:0; }
+    .op-summary-toolbar .summary-filter > select[name="result_filter"] { flex:1 1 240px; width:0; min-width:0; }
+    .op-summary-toolbar .summary-filter input[type="search"] { display:block; width:100%; min-width:0; box-sizing:border-box; }
+    .op-summary-toolbar .summary-filter select,
+    .op-summary-toolbar .summary-filter input[type="search"] { height:44px; min-height:44px; border-radius:9px; }
+    .op-summary-toolbar .summary-filter > .btn { flex:0 0 auto; min-height:44px; padding:0 18px; white-space:nowrap; }
+    .op-summary-toolbar .summary-export-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; width:100%; min-width:0; padding-top:12px; border-top:1px solid #e2e8f0; }
+    .op-summary-toolbar .summary-export-actions > * { margin:0; min-width:0; flex:0 1 auto; max-width:100%; }
+    .op-summary-toolbar .summary-export-actions > .btn,
+    .op-summary-toolbar .summary-export-actions > details > summary.btn { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:42px; padding:0 16px; width:auto; max-width:100%; white-space:normal; text-align:center; }
+    .op-summary-toolbar .summary-export-actions > details { position:static; width:auto; }
+    .op-summary-toolbar .summary-export-actions > details[open] { flex:1 1 100%; order:1; display:block; }
+    .op-summary-toolbar .summary-export-actions > details[open] > summary.btn { display:flex; width:fit-content; margin-left:auto; }
+    .op-summary-toolbar .summary-export-actions > details > .summary-bulk-body,
+    .op-summary-toolbar .summary-export-actions > details > .non-system-admin-form-wrap { position:static; inset:auto; box-sizing:border-box; width:100%; max-width:660px; max-height:none; margin:10px 0 0 auto; padding:16px; overflow-wrap:anywhere; box-shadow:none; }
+    .op-summary-toolbar .summary-export-actions > details form { min-width:0; }
+    .op-summary-toolbar .summary-export-actions > details fieldset { min-width:0; }
+    .op-summary-toolbar .summary-export-actions > details input:not([type="radio"]):not([type="checkbox"]),
+    .op-summary-toolbar .summary-export-actions > details select,
+    .op-summary-toolbar .summary-export-actions > details textarea { box-sizing:border-box; max-width:100%; min-width:0; }
+    @@media (max-width:540px) {
+        .summary-toolbar.op-summary-toolbar { padding:12px; }
+        .op-summary-toolbar .summary-filter > select[name="warehouse_id"],
+        .op-summary-toolbar .summary-filter > .summary-search,
+        .op-summary-toolbar .summary-filter > select[name="result_filter"],
+        .op-summary-toolbar .summary-filter > .btn { flex:1 1 100%; width:100%; }
+        .op-summary-toolbar .summary-export-actions { justify-content:stretch; }
+        .op-summary-toolbar .summary-export-actions > * { flex:1 1 140px; }
+        .op-summary-toolbar .summary-export-actions > .btn,
+        .op-summary-toolbar .summary-export-actions > details > summary.btn { width:100%; }
     }
 </style>
 @endpush
@@ -110,10 +118,10 @@
     </section>
 @endif
 
-<div class="summary-toolbar panel compact-panel">
+<div class="summary-toolbar panel compact-panel op-summary-toolbar">
     <div class="summary-toolbar-grid">
         <form class="filter-row summary-filter" method="GET">
-            <select name="warehouse_id">
+            <select name="warehouse_id" aria-label="Filter warehouse">
                 <option value="">Semua Warehouse</option>
                 @foreach($cycle->warehouses as $wh)
                     <option value="{{ $wh->id }}" @selected($warehouseId === $wh->id)>{{ $wh->warehouse_code }} - {{ $wh->warehouse_name }}</option>

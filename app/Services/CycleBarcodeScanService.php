@@ -25,6 +25,7 @@ class CycleBarcodeScanService
         private readonly ErpCatalogService $catalog,
         private readonly CombinedCycleCatalogService $combinedCatalog,
         private readonly CombinedCycleSnapshotService $combinedSnapshots,
+        private readonly ScanItemCodeResolver $scanItemCodes,
     ) {}
 
     public function preview(User $checker, ScanSession $session, string $barcode, bool $manual = false): array
@@ -108,6 +109,7 @@ class CycleBarcodeScanService
                 }
                 if (isset($info['discovered_id'])) $response += ['non_system' => true, 'auto_non_system' => true, 'smallest_uom_code' => $info['smallest_uom_code']];
                 if ($info['kind'] === 'QR KODE~QTY') $response['qr_payload'] = true;
+                if ($info['remapped'] ?? false) $response += ['remapped' => true, 'original_item_code' => $info['original_item_code']];
                 return $response;
             });
         } catch (\Throwable $e) {
@@ -125,6 +127,22 @@ class CycleBarcodeScanService
         if (! $mapping && ! $manual) {
             try { $qr = ScanCode::parseQrPayload($barcode); }
             catch (InvalidArgumentException $e) { $this->fail('barcode', $e->getMessage()); }
+        }
+        // Exact local barcode mapping wins. For an unregistered plain label,
+        // try its exact ItemCode in ERP before offering the Non-System flow.
+        // Manual-photo lookup retains its existing, stricter validation rules.
+        $live = null;
+        $plainCode = false;
+        if (! $manual) {
+            $inputCode = strtoupper(trim((string) ($mapping ? $mapping->item_code : ($qr['item_code'] ?? $barcode))));
+            $databases = $cycle->source_database === CombinedCycleSnapshotService::MODE
+                ? DB::table('cycle_combined_sources')->where('cycle_id', $cycle->id)->orderBy('id')->pluck('source_database')->unique()->values()->all()
+                : [$cycle->source_database];
+            $live = $this->scanItemCodes->resolve($databases, $inputCode);
+            if (! $mapping && $qr === null && $live !== null) {
+                $plainCode = true;
+                $qr = ['item_code' => $inputCode, 'qty' => 1];
+            }
         }
         if (! $mapping && $qr === null) {
             $known = StockOpnameDiscoveredItem::query()->where('cycle_id', $cycle->id)->where('alias_code', $barcode)->first();
@@ -146,13 +164,23 @@ class CycleBarcodeScanService
             ];
         }
 
-        $code = strtoupper(trim((string) ($mapping ? $mapping->item_code : $qr['item_code'])));
+        $originalCode = strtoupper(trim((string) ($mapping ? $mapping->item_code : $qr['item_code'])));
+        $code = $live['code'] ?? $originalCode;
+        $remapped = $live['remapped'] ?? false;
         $uom = $mapping ? strtoupper(trim((string) $mapping->uom_code)) : 'PCS';
+        $units = ($remapped || $plainCode) ? $this->scanItemCodes->units($live, $mapping ? $uom : null) : null;
+        if ($units !== null && ! $mapping) $uom = $units['smallest'];
         $ratio = 1.0;
         if ($mapping) {
             $row = UomRatio::query()->where('item_code', $code)->where('uom_code', $uom)->first();
-            if (! $row || ! is_numeric($row->ratio)) $this->fail('barcode', "Master ratio belum tersedia untuk {$code} / {$uom}.");
-            $ratio = (float) $row->ratio;
+            if ($remapped && $units['smallest'] === $uom && ! $row) {
+                // One smallest unit is exactly one; never reuse the disabled code's ratio.
+                $ratio = 1.0;
+            } else {
+                if (! $row || ! is_numeric($row->ratio)) $this->fail('barcode', "Master ratio belum tersedia untuk {$code} / {$uom}.");
+                $ratio = (float) $row->ratio;
+            }
+            if ($remapped && $units['smallest'] === $uom && $ratio !== 1.0) $this->fail('barcode', "Ratio smallest UOM {$code} / {$uom} harus 1.");
             $this->assertRatio($ratio);
         }
         $defaultQty = $mapping ? 1 : $this->quantity($qr['qty']);
@@ -160,7 +188,7 @@ class CycleBarcodeScanService
         // Snapshot + history across this cycle only. Different IDs for one code must not be guessed.
         $item = $this->snapshotItem($cycle, $code);
         $combined = $cycle->source_database === CombinedCycleSnapshotService::MODE;
-        $uomLevel = 1;
+        $uomLevel = $units['level'] ?? 1;
         $missing = $item === null;
         if ($combined) {
             $combinedItem = DB::table('cycle_combined_items')->where('cycle_id', $cycle->id)->where('item_code', $code)->first();
@@ -181,9 +209,31 @@ class CycleBarcodeScanService
                     $combinedItem = (object) ['id' => null, 'item_code' => $code, 'item_name' => $master['item_name'], 'uom_code' => $master['uom_code']];
                 }
             }
+            if ($units !== null) {
+                if (strtoupper(trim((string) $combinedItem->uom_code)) !== $units['smallest']) $this->fail('barcode', "Smallest UOM {$code} berbeda dengan cycle COMBINED.");
+                if ($combinedItem->id !== null) {
+                    $stored = DB::table('cycle_combined_stocks as s')
+                        ->join('cycle_combined_sources as src', 'src.id', '=', 's.combined_source_id')
+                        ->where('src.cycle_id', $cycle->id)->where('s.combined_item_id', $combinedItem->id)
+                        ->get(['src.source_database', 's.erp_item_id']);
+                    if ($stored->isEmpty()) $this->fail('barcode', "Identitas sumber {$code} pada cycle COMBINED tidak lengkap.");
+                    $recordedDatabases = [];
+                    foreach ($stored as $source) {
+                        $master = $live['masters'][$source->source_database] ?? null;
+                        if (! $master || (int) $source->erp_item_id !== $master['item_id']) $this->fail('barcode', "ItemID aktif {$code} berbeda dengan data cycle COMBINED. Hubungi admin.");
+                        $recordedDatabases[$source->source_database] = true;
+                    }
+                    if (array_diff_key($live['masters'], $recordedDatabases)) $this->fail('barcode', "Sumber aktif {$code} belum lengkap pada cycle COMBINED. Hubungi admin.");
+                }
+            }
             if ($item !== null && (int) $item->item_id !== (int) $combinedItem->id) $this->fail('barcode', 'Identitas barang gabungan tidak konsisten. Hubungi admin.');
             $item = (object) ['item_id' => $combinedItem->id, 'item_code' => $combinedItem->item_code, 'item_name' => $combinedItem->item_name];
             if (! $mapping) $uom = $combinedItem->uom_code;
+        } elseif ($units !== null) {
+            // Use the live replacement ItemID (not the old snapshot ID or cached ERP mapping).
+            $master = $live['masters'][$cycle->source_database];
+            if ($item !== null && (int) $item->item_id !== $master['item_id']) $this->fail('barcode', "ItemID aktif {$code} berbeda dengan data cycle. Hubungi admin.");
+            $item = (object) $master;
         } elseif ($manual && $cycle->source_database === StockOpnameCycle::DB_SMI) {
             // Recheck the live SMI master at preview AND save, even when the
             // code was found in a historical snapshot. No cached status is used.
@@ -218,7 +268,9 @@ class CycleBarcodeScanService
             'item_code' => $item->item_code, 'item_name' => $item->item_name,
             'uom_code' => $uom, 'uom_level' => $uomLevel, 'ratio' => $ratio,
             'qty' => $defaultQty, 'physical_qty' => $defaultQty * $ratio,
-            'kind' => $manual ? 'MANUAL ITEM' : ($mapping ? 'BARCODE MASTER' : 'QR KODE~QTY'),
+            'kind' => $manual ? 'MANUAL ITEM' : ($mapping ? 'BARCODE MASTER' : ($plainCode ? 'ITEM CODE' : 'QR KODE~QTY')),
+            'remapped' => $remapped,
+            'original_item_code' => $remapped ? $originalCode : null,
             'source_database' => $cycle->source_database, 'photo_allowed' => true,
             // Not a system balance; indicates that the barcode was resolved via the master fallback.
             'master_fallback' => $missing,

@@ -26,6 +26,11 @@ class RouteServiceProvider extends ServiceProvider
 
             Route::middleware('web')
                 ->group(base_path('routes/checker_history.php'));
+
+            // Same access rules and menu permission as other admin cycle reports.
+            Route::middleware(['web', 'auth', 'role:ADMIN'])
+                ->get('/admin/cycles/{cycle}/scan-detail-export', \App\Http\Controllers\Admin\CycleScanExportController::class)
+                ->name('admin.cycles.scan-detail.export');
         });
     }
 }

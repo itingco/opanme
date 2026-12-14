@@ -42,6 +42,8 @@
         {{ $cycle->status === \App\Models\StockOpnameCycle::STATUS_CLOSED ? 'Review & Finalisasi' : 'Lihat Summary' }}
     </a>
 
+    <a class="btn" href="{{ route('admin.cycles.scan-detail.export', $cycle) }}">Export Detail Scan Excel</a>
+
     @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
         <a class="btn primary" href="{{ route('admin.cycles.final-report',$cycle) }}">Download Laporan Final PDF</a>
     @endif

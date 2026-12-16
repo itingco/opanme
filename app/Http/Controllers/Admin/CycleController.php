@@ -36,8 +36,8 @@ class CycleController extends Controller
     private const SUMMARY_RESULT_FILTERS = [
         'all' => 'All',
         'matched' => 'Cocok',
-        'unscanned' => 'Belum Scan Fisik',
-        'scanned_variance' => 'Selisih Setelah Scan Fisik',
+        'unscanned' => 'Belum Diperiksa',
+        'scanned_variance' => 'Selisih Setelah Scan / Override',
     ];
 
     public function index(): View
@@ -279,7 +279,7 @@ class CycleController extends Controller
             ->withQueryString();
 
         return view('admin.cycles.summary', [
-            'cycle' => $cycle->load(['warehouses', 'finalizer']),
+            'cycle' => $cycle->load(['warehouses', 'finalizer', 'creator:id,name']),
             'rows' => $rows,
             'warehouseId' => $warehouseId,
             'resultFilter' => $resultFilter,
@@ -332,23 +332,7 @@ class CycleController extends Controller
         ?int $warehouseId,
         string $resultFilter
     ): Builder {
-        $varianceOnly = $resultFilter === 'scanned_variance';
-        $query = $summary->query($cycle, $warehouseId, $varianceOnly);
-
-        // scan_count counts actual scan records, including records with zero quantity.
-        // An admin override alone does not count as a physical scan.
-        switch ($resultFilter) {
-            case 'matched':
-                $query->whereRaw('ABS(summary_rows.variance) <= 0.00005');
-                break;
-            case 'unscanned':
-                $query->where('summary_rows.scan_count', '=', 0);
-                break;
-            case 'scanned_variance':
-                $query->whereRaw('ABS(summary_rows.variance) > 0.00005')
-                    ->where('summary_rows.scan_count', '>', 0);
-                break;
-        }
+        $query = $summary->resultQuery($cycle, $warehouseId, $resultFilter);
 
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {

@@ -3,6 +3,15 @@
 
 @push('styles')
 <style>
+    .summary-table.table-wrap table { min-width:980px; }
+    .summary-table th, .summary-table td { padding:11px clamp(7px,.7vw,14px); }
+    .summary-table td.num { white-space:nowrap; }
+    .summary-table td:nth-child(1), .summary-table td:nth-child(2), .summary-table .final-audit-readonly { overflow-wrap:anywhere; }
+    .summary-table td:nth-child(1) { min-width:105px; max-width:190px; }
+    .summary-table td:nth-child(2) { min-width:145px; max-width:290px; }
+    .summary-table .summary-action-col { min-width:155px; }
+    .summary-table .final-audit-readonly { min-width:140px; }
+    .summary-table .override-editor select { max-width:100%; min-width:0; }
     /* Keep the filter and action rows independent of the viewport/sidebar width. */
     .summary-toolbar.op-summary-toolbar { display:block; padding:16px; min-width:0; }
     .op-summary-toolbar .summary-toolbar-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; width:100%; min-width:0; }
@@ -24,7 +33,9 @@
     .op-summary-toolbar .summary-export-actions > details[open] > summary.btn { display:flex; width:fit-content; margin-left:auto; }
     .op-summary-toolbar .summary-export-actions > details > .summary-bulk-body,
     .op-summary-toolbar .summary-export-actions > details > .non-system-admin-form-wrap { position:static; inset:auto; box-sizing:border-box; width:100%; max-width:660px; max-height:none; margin:10px 0 0 auto; padding:16px; overflow-wrap:anywhere; box-shadow:none; }
-    .op-summary-toolbar .summary-export-actions > details form { min-width:0; }
+    .op-summary-toolbar .summary-export-actions > details form,
+    .op-summary-toolbar .summary-export-actions > details label { min-width:0; grid-template-columns:minmax(0,1fr); }
+    .op-summary-toolbar .non-system-admin-form .grid-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .op-summary-toolbar .summary-export-actions > details fieldset { min-width:0; }
     .op-summary-toolbar .summary-export-actions > details input:not([type="radio"]):not([type="checkbox"]),
     .op-summary-toolbar .summary-export-actions > details select,
@@ -44,6 +55,10 @@
 @endpush
 
 @section('content')
+@php
+    $canOverride = auth()->user()->can('override-cycle-qty', $cycle);
+    $canEditItem = $canOverride && $cycle->status === \App\Models\StockOpnameCycle::STATUS_CLOSED;
+@endphp
 <div class="page-heading">
     <div>
         <h1>Summary {{ $cycle->cycle_no }}</h1>
@@ -78,9 +93,13 @@
     <div class="alert danger">{{ $errors->first() }}</div>
 @endif
 
-@if(in_array($cycle->status, [\App\Models\StockOpnameCycle::STATUS_DRAFT, \App\Models\StockOpnameCycle::STATUS_OPEN], true))
+@if(!$canOverride && in_array($cycle->status, [\App\Models\StockOpnameCycle::STATUS_OPEN, \App\Models\StockOpnameCycle::STATUS_CLOSED], true))
     <div class="alert info-lite">
-        Manual override baru dapat dilakukan setelah cycle CLOSED. Saat OPEN, checker tetap dapat mencatat barang Non-System dari halaman scan.
+        Hanya admin pembuat cycle <strong>{{ $cycle->creator?->name ?? 'ID '.$cycle->created_by }}</strong> yang dapat menambah, mengubah, atau menghapus override.
+    </div>
+@elseif(in_array($cycle->status, [\App\Models\StockOpnameCycle::STATUS_DRAFT, \App\Models\StockOpnameCycle::STATUS_OPEN], true))
+    <div class="alert info-lite">
+        Admin pembuat cycle dapat melakukan override massal saat OPEN atau CLOSED dan override per item saat CLOSED.
     </div>
 @endif
 
@@ -137,7 +156,7 @@
         </form>
 
         <div class="summary-export-actions">
-        @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_CLOSED)
+        @if($canEditItem)
             <details class="non-system-admin-add">
                 <summary class="btn non-system-add-btn">+ Barang Non-System</summary>
                 <div class="non-system-admin-form-wrap">
@@ -170,7 +189,9 @@
                 </div>
             </details>
         @endif
-        @include('admin.cycles.partials.summary-bulk-tools')
+        @if($canOverride)
+            @include('admin.cycles.partials.summary-bulk-tools')
+        @endif
         <a class="btn excel-btn" href="{{ route('admin.cycles.summary.export', ['cycle' => $cycle, 'warehouse_id' => $warehouseId, 'search' => request('search'), 'result_filter' => $resultFilter]) }}">Export Excel</a>
             @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
                 <a class="btn primary" href="{{ route('admin.cycles.final-report', $cycle) }}">Laporan Final PDF</a>
@@ -185,7 +206,7 @@
         <span><strong>NON-SYSTEM</strong> = ada di fisik tetapi tidak ditemukan di ERP</span>
         <span><strong>Final Fisik</strong> = Override jika ada, selain itu Scan Fisik</span>
         <span><strong>Variance</strong> = Final Fisik - Opening ERP</span>
-        <span><strong>Belum scan</strong> = tidak ada transaksi scan fisik (0 scan), termasuk jika hanya ada override Admin</span>
+        <span><strong>Belum Diperiksa</strong> = tanpa scan fisik dan tanpa override. Override 0 tetap dihitung.</span>
     </div>
 
     <div class="table-wrap summary-table">
@@ -225,7 +246,7 @@
                             @endif
                         </td>
                         <td class="audit-cell summary-action-col">
-                            @if($cycle->status === \App\Models\StockOpnameCycle::STATUS_CLOSED)
+                            @if($canEditItem)
                                 <details class="override-editor action-override-editor">
                                     <summary class="btn small audit-button">{{ $hasOverride ? 'Audit / Edit' : 'Override / Audit' }}</summary>
                                     <div class="override-editor-body">
@@ -293,7 +314,7 @@
                                         @endif
                                     </div>
                                 </details>
-                            @elseif($cycle->status === \App\Models\StockOpnameCycle::STATUS_FINALIZED)
+                            @elseif($cycle->isFinalized() || !$canOverride)
                                 <div class="final-audit-readonly">
                                     @if((int) $row->scan_count > 0)
                                         @if($isNonSystem)
@@ -305,7 +326,10 @@
                                         <span class="muted">Tidak ada scan</span>
                                     @endif
                                     @if($hasOverride)
-                                        <strong>Override Final: {{ number_format((float) $row->override_qty, 4, '.', ',') }}</strong>
+                                        <strong>{{ $cycle->isFinalized() ? 'Override Final' : 'Override aktif' }} {{ number_format((float) $row->override_qty, 4, '.', ',') }}</strong>
+                                        @if($isNonSystem && $row->override_input_qty !== null)
+                                            <small>{{ number_format((float) $row->override_input_qty,4,'.',',') }} {{ $row->override_input_uom_code }} × {{ number_format((float) $row->override_ratio_used,4,'.',',') }}</small>
+                                        @endif
                                         <small>{{ $row->override_by_name ?: 'Admin' }} · {{ $row->override_updated_at ? \Carbon\Carbon::parse($row->override_updated_at)->format('d/m/Y H:i:s') : '-' }}</small>
                                         <p>{{ $row->override_comment }}</p>
                                     @else
@@ -345,6 +369,6 @@
         </table>
     </div>
 
-    {{ $rows->links() }}
+    @include('admin.partials.table-pagination', ['paginator' => $rows])
 </section>
 @endsection

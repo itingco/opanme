@@ -8,6 +8,15 @@ use Illuminate\Support\Facades\DB;
 
 class CycleSummaryService
 {
+    // Satu kategori per SKU per gudang. Override 0 tetap merupakan hasil pemeriksaan.
+    private const RESULT_SQL = <<<'SQL'
+        CASE
+            WHEN summary_rows.scan_count = 0 AND summary_rows.override_qty IS NULL THEN 'unscanned'
+            WHEN ABS(summary_rows.variance) <= 0.00005 THEN 'matched'
+            ELSE 'scanned_variance'
+        END
+    SQL;
+
     public function calculateValues(
         float|int|string $opening,
         float|int|string $physical,
@@ -33,26 +42,27 @@ class CycleSummaryService
     }
 
     /**
-     * Ringkasan yang dipakai pada halaman Close/Review/Override.
-     * Total SKU mengikuti baris summary final; "cocok" berarti variance = 0
-     * setelah memperhitungkan override admin bila ada.
+     * Kartu, tabel dan Excel memakai kategori yang sama. scanned_sku tetap
+     * menghitung SKU dengan transaksi fisik, terlepas dari koreksi admin.
      *
      * @return array{total_sku:int,matched_sku:int,variance_sku:int,unscanned_sku:int,scanned_sku:int,unscanned_variance_sku:int,scanned_variance_sku:int}
      */
     public function stats(StockOpnameCycle $cycle, ?int $warehouseId = null): array
     {
-        $base = $this->query($cycle, $warehouseId, false)->reorder();
+        $base = $this->query($cycle, $warehouseId)->reorder()
+            ->select('summary_rows.scan_count', 'summary_rows.variance')
+            ->selectRaw(self::RESULT_SQL.' AS result_bucket');
 
         $row = DB::query()
             ->fromSub($base, 'cycle_progress')
             ->selectRaw(<<<'SQL'
                 COUNT(*) AS total_sku,
-                SUM(CASE WHEN ABS(variance) <= 0.00005 THEN 1 ELSE 0 END) AS matched_sku,
+                SUM(CASE WHEN result_bucket = 'matched' THEN 1 ELSE 0 END) AS matched_sku,
                 SUM(CASE WHEN ABS(variance) > 0.00005 THEN 1 ELSE 0 END) AS variance_sku,
-                SUM(CASE WHEN scan_count = 0 THEN 1 ELSE 0 END) AS unscanned_sku,
+                SUM(CASE WHEN result_bucket = 'unscanned' THEN 1 ELSE 0 END) AS unscanned_sku,
                 SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS scanned_sku,
-                SUM(CASE WHEN ABS(variance) > 0.00005 AND scan_count = 0 THEN 1 ELSE 0 END) AS unscanned_variance_sku,
-                SUM(CASE WHEN ABS(variance) > 0.00005 AND scan_count > 0 THEN 1 ELSE 0 END) AS scanned_variance_sku
+                SUM(CASE WHEN ABS(variance) > 0.00005 AND result_bucket = 'unscanned' THEN 1 ELSE 0 END) AS unscanned_variance_sku,
+                SUM(CASE WHEN result_bucket = 'scanned_variance' THEN 1 ELSE 0 END) AS scanned_variance_sku
             SQL)
             ->first();
 
@@ -65,6 +75,17 @@ class CycleSummaryService
             'unscanned_variance_sku' => (int) ($row->unscanned_variance_sku ?? 0),
             'scanned_variance_sku' => (int) ($row->scanned_variance_sku ?? 0),
         ];
+    }
+
+    public function resultQuery(StockOpnameCycle $cycle, ?int $warehouseId, string $filter): Builder
+    {
+        $query = $this->query($cycle, $warehouseId);
+
+        if ($filter !== 'all') {
+            $query->whereRaw('('.self::RESULT_SQL.') = ?', [$filter]);
+        }
+
+        return $query;
     }
 
     public function query(StockOpnameCycle $cycle, ?int $warehouseId = null, bool $varianceOnly = false): Builder

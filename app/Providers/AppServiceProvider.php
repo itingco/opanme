@@ -2,9 +2,12 @@
 namespace App\Providers;
 
 use App\Http\Middleware\GeraiCycleOverlay;
+use App\Models\StockOpnameCycle;
+use App\Models\User;
 use App\Services\GeraiCycleCheckingService;
 use App\Services\SampleCheckingService;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +25,13 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Hak menu diperiksa middleware. Tidak ada pengecualian untuk superadmin.
+        Gate::define('override-cycle-qty', static function (User $user, StockOpnameCycle $cycle): bool {
+            return ($user->isAdmin() || $user->isAdminGudang() || $user->isAdminGerai())
+                && $cycle->created_by !== null
+                && (string) $cycle->created_by === (string) $user->getKey();
+        });
+
         View::composer([
             'warehouse_sampling.admin.index',
             'warehouse_sampling.history.compact',

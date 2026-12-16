@@ -7,6 +7,21 @@
     <title>@yield('title', 'Stock Opname') · {{ config('app.name') }}</title>
     <link rel="stylesheet" href="{{ asset('assets/css/app.css') }}?v=20260923">
     <link rel="stylesheet" href="{{ asset('assets/css/sidebar.css') }}?v=20260923">
+    @if(request()->routeIs('admin.cycles.index', 'admin.cycles.show', 'admin.cycles.summary'))
+        <style>
+            .app-main .page-wrap { width:calc(100% - 40px); margin:20px auto 36px; }
+            .page-wrap .page-heading { flex-wrap:wrap; gap:10px 16px; }
+            .page-wrap .page-heading > div { flex:1 1 380px; min-width:0; overflow-wrap:anywhere; }
+            .page-wrap .split-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+            .page-wrap .warehouse-line, .page-wrap .session-row { flex-wrap:wrap; overflow-wrap:anywhere; }
+            @@media (max-width:1050px) {
+                .page-wrap .split-grid { grid-template-columns:minmax(0,1fr); gap:0; }
+            }
+            @@media (max-width:900px) {
+                .app-main .page-wrap { width:calc(100% - 24px); margin-top:14px; }
+            }
+        </style>
+    @endif
     @stack('styles')
 </head>
 <body>

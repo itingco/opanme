@@ -303,6 +303,7 @@ Route::middleware(['auth', 'role:ADMIN'])
             ->name('cycles.summary.export');
 
         Route::post('/cycles/{cycle}/summary/bulk-override', [\App\Http\Controllers\Admin\BulkCycleOverrideController::class, 'store'])
+            ->can('override-cycle-qty', 'cycle')
             ->name('cycles.summary.bulk-override');
 
 
@@ -315,19 +316,19 @@ Route::middleware(['auth', 'role:ADMIN'])
         Route::post(
             '/cycles/{cycle}/summary/non-system/override',
             [CycleController::class, 'createDiscoveredOverride']
-        )->name('cycles.summary.non-system.store');
+        )->can('override-cycle-qty', 'cycle')->name('cycles.summary.non-system.store');
 
 
         Route::put(
             '/cycles/{cycle}/summary/non-system/{warehouseId}/{discoveredItemId}/override',
             [CycleController::class, 'saveDiscoveredOverride']
-        )->name('cycles.summary.non-system.override');
+        )->can('override-cycle-qty', 'cycle')->name('cycles.summary.non-system.override');
 
 
         Route::delete(
             '/cycles/{cycle}/summary/non-system/{warehouseId}/{discoveredItemId}/override',
             [CycleController::class, 'deleteDiscoveredOverride']
-        )->name('cycles.summary.non-system.override.destroy');
+        )->can('override-cycle-qty', 'cycle')->name('cycles.summary.non-system.override.destroy');
 
 
         Route::get(
@@ -345,13 +346,13 @@ Route::middleware(['auth', 'role:ADMIN'])
         Route::put(
             '/cycles/{cycle}/summary/{warehouseId}/{itemId}/override',
             [CycleController::class, 'saveOverride']
-        )->name('cycles.summary.override');
+        )->can('override-cycle-qty', 'cycle')->name('cycles.summary.override');
 
 
         Route::delete(
             '/cycles/{cycle}/summary/{warehouseId}/{itemId}/override',
             [CycleController::class, 'deleteOverride']
-        )->name('cycles.summary.override.destroy');
+        )->can('override-cycle-qty', 'cycle')->name('cycles.summary.override.destroy');
 
 
         Route::get(

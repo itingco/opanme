@@ -206,6 +206,13 @@
                         <option value="pending">Belum diperiksa</option>
                     </select>
                 </label>
+                <label style="display:grid;gap:6px">Urutan per kelompok
+                    <select name="sort" style="min-height:42px;max-width:100%">
+                        <option value="largest">Selisih terbesar dulu</option>
+                        <option value="smallest">Selisih terkecil dulu</option>
+                        <option value="sku">Kode SKU A–Z</option>
+                    </select>
+                </label>
                 <button type="submit" class="btn primary">Unduh PDF</button>
             </form>
         </details>

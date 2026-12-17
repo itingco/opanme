@@ -18,20 +18,28 @@ class CycleVariancePdfController
         'pending' => 'Belum diperiksa',
     ];
 
+    private const SORTS = [
+        'largest' => 'Selisih terbesar dulu',
+        'smallest' => 'Selisih terkecil dulu',
+        'sku' => 'Kode SKU A-Z',
+    ];
+
     public function __invoke(Request $request, StockOpnameCycle $cycle, CycleSummaryService $summary, CycleVariancePdf $pdf)
     {
         $args = $request->validate([
             'warehouse_id' => 'nullable|integer|min:1',
             'search' => 'nullable|string|max:255',
+            'sort' => 'nullable|string|in:largest,smallest,sku',
             'status' => 'nullable|string|in:all,checked,less,more,pending',
         ]);
         $warehouse = isset($args['warehouse_id']) ? $cycle->warehouses()->findOrFail($args['warehouse_id']) : null;
         $status = $args['status'] ?? 'all';
         $search = trim($args['search'] ?? '');
-        $scope = ($warehouse?->warehouse_code ?? 'Semua gudang').'   /   '.self::LABELS[$status]
+        $sort = $status === 'pending' ? 'sku' : ($args['sort'] ?? 'largest');
+        $scope = ($warehouse?->warehouse_code ?? 'Semua gudang').'   /   '.self::LABELS[$status].'   /   '.self::SORTS[$sort]
             .($search !== '' ? '   /   Cari: '.$search : '');
 
-        DB::transaction(function () use ($cycle, $summary, $pdf, $warehouse, $status, $search, $scope) {
+        DB::transaction(function () use ($cycle, $summary, $pdf, $warehouse, $status, $search, $scope, $sort) {
             // Keep the totals and history consistent even while the cycle is open.
             if (DB::getDriverName() === 'pgsql' && DB::transactionLevel() === 1) {
                 DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -52,8 +60,16 @@ class CycleVariancePdfController
                     ->orWhere('summary_rows.item_name', 'like', "%$search%"));
             }
 
-            $query->reorder()->orderByRaw('CASE WHEN scan_count = 0 AND override_qty IS NULL THEN 1 ELSE 0 END')
-                ->orderBy('warehouse_id')->orderBy('item_code')->orderBy('row_key')
+            // Group before streaming so ranks span warehouses and batch boundaries.
+            $pending = 'summary_rows.scan_count = 0 AND summary_rows.override_qty IS NULL';
+            $query->reorder()->orderByRaw(
+                "CASE WHEN $pending THEN 2 WHEN summary_rows.variance < 0 THEN 0 ELSE 1 END"
+            );
+            if ($sort !== 'sku') {
+                $direction = $sort === 'smallest' ? 'ASC' : 'DESC';
+                $query->orderByRaw("CASE WHEN $pending THEN 0 ELSE ABS(summary_rows.variance) END $direction");
+            }
+            $query->orderBy('item_code')->orderBy('warehouse_id')->orderBy('row_key')
                 ->cursor()->chunk(150)->each(function ($batch) use ($cycle, $pdf) {
                     $history = [];
                     foreach (['ERP' => 'item_id', 'NON_SYSTEM' => 'discovered_item_id'] as $type => $key) {

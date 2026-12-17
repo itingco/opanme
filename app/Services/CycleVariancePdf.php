@@ -23,6 +23,8 @@ class CycleVariancePdf
     private string $body = '';
     private string $title;
     private int $number = 0;
+    private string $group = '';
+    private string $groupColor = '';
 
     public function start(StockOpnameCycle $cycle, string $scope): void
     {
@@ -42,14 +44,24 @@ class CycleVariancePdf
         $pending = !$scans && $r->override_qty === null;
         $status = $pending ? 'Belum diperiksa' : ($r->variance < 0 ? 'Kurang' : 'Lebih');
         $color = $pending ? self::GOLD : ($r->variance < 0 ? self::RED : self::TEAL);
+        $this->number++;
         $this->counts[$status]++;
         $this->counts['Override'] += (int) ($r->override_qty !== null);
-        $this->title = (++$this->number).'.   '.$r->item_code.'   /   '.$r->warehouse_code
+        $this->title = ($this->counts[$status]).'.   '.$r->item_code.'   /   '.$r->warehouse_code
             .($r->row_type === 'NON_SYSTEM' ? '   /   NON-SYSTEM' : '').'     '.$r->item_name;
         $titles = $this->wrap($this->title, 423, 8);
         $height = 5 + count($titles) * 10;
-        if ($this->y + $height + ($scans ? 43 : 14) > 798) {
+        $newGroup = $status !== $this->group;
+        if ($this->y + ($newGroup ? 18 : 0) + $height + ($scans ? 43 : 14) > 798) {
             $this->nextPage();
+            if (!$newGroup) {
+                $this->groupHeading(true);
+            }
+        }
+        if ($newGroup) {
+            $this->group = $status;
+            $this->groupColor = $color;
+            $this->groupHeading(false);
         }
         $this->box(26, $this->y, 543, $height, self::INK);
         foreach ($titles as $i => $line) {
@@ -81,6 +93,15 @@ class CycleVariancePdf
             }
         }
         $this->y += 5;
+    }
+
+    private function groupHeading(bool $continued): void
+    {
+        $title = $this->group === 'Belum diperiksa' ? 'BELUM DIPERIKSA' : 'SELISIH '.strtoupper($this->group);
+        $this->box(26, $this->y, 543, 15, self::LIGHT);
+        $this->box(26, $this->y, 3, 15, $this->groupColor);
+        $this->label(33, $this->y + 10, $title.($continued ? '   /   LANJUTAN' : ''), 530, 8, true, $this->groupColor);
+        $this->y += 18;
     }
 
     private function columns(): void
@@ -145,8 +166,9 @@ class CycleVariancePdf
         $this->body = '';
         $this->y = 57;
         if ($continued) {
-            $this->label(26, 67, 'Lanjutan   /   '.$this->title, 535, 8, true);
-            $this->y = 72;
+            $this->groupHeading(true);
+            $this->label(26, $this->y + 10, 'Lanjutan   /   '.$this->title, 535, 8, true);
+            $this->y += 15;
         }
     }
 

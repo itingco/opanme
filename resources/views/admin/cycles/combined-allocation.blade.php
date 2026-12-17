@@ -2,7 +2,7 @@
 @section('title','Alokasi Gudang '.$cycle->cycle_no)
 @section('content')
 @php
-    $canEdit = $cycle->status === 'CLOSED' && in_array(auth()->user()->role,['ADMIN','ADMIN_GUDANG'],true);
+    $canEdit = $cycle->status === 'CLOSED' && auth()->user()->can('override-cycle-qty', $cycle);
     $fmt = fn($qty) => rtrim(rtrim(number_format((float)$qty,4,'.',''),'0'),'.');
 @endphp
 <div class="page-heading"><div><h1>Alokasi Qty per Gudang</h1><p>{{ $cycle->cycle_no }} · {{ $cycle->status }} · Cutoff {{ $cycle->cutoff_date->format('d/m/Y') }}</p></div></div>
@@ -21,6 +21,15 @@
 <section class="panel" style="padding:16px;margin-bottom:16px">
     <p><strong>Dasar pembagian:</strong> stok opening positif per gudang. Bobot pada alokasi manual menunjukkan persentase qty yang dialokasikan terhadap Final Fisik. Gudang dengan opening, closing dan alokasi sama-sama nol disembunyikan dari tabel dan Excel. Stok negatif tetap ditampilkan. Non-System tetap UNALLOCATED.</p>
     @if($cycle->status === 'OPEN')<p><strong>Alokasi sementara:</strong> hasil mengikuti scan dan override. Tutup cycle untuk mengedit alokasi manual.</p>@endif
+    @if($cycle->status === 'CLOSED' && !$canEdit)
+        <p role="status"><strong>Hanya lihat.</strong>
+            @if($cycle->created_by === null)
+                Data pembuat cycle tidak tersedia. Edit dan reset alokasi terkunci.
+            @else
+                Hanya admin pembuat cycle ({{ $cycle->creator?->name ?? 'ID '.$cycle->created_by }}) yang dapat mengubah atau mereset alokasi.
+            @endif
+        </p>
+    @endif
     @if($canEdit)<p><strong>Alokasi manual:</strong> buka Edit Alokasi pada barang yang ingin dikoreksi. Jumlah seluruh gudang wajib sama dengan Final Fisik. Gudang ERP yang valid dengan stok nol juga tersedia dalam editor.</p>@endif
     @if($cycle->status === 'FINALIZED')<p><strong>FINALIZED:</strong> seluruh alokasi terkunci.</p>@endif
     @if(session('success'))<div class="alert success">{{ session('success') }}</div>@endif

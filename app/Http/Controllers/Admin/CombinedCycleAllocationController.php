@@ -46,12 +46,17 @@ class CombinedCycleAllocationController extends Controller
     {
         $rows = $this->query($request,$cycle,$summary)->paginate(60)->withQueryString();
         $groups = $allocation->details($cycle,$rows->items());
+        $cycle->loadMissing('creator:id,name');
         return view('admin.cycles.combined-allocation',compact('cycle','rows','groups'));
     }
 
     private function assertEditable(Request $request, StockOpnameCycle $cycle): void
     {
-        abort_unless(in_array($request->user()->role,['ADMIN','ADMIN_GUDANG'],true),403);
+        abort_unless(
+            $request->user()->can('override-cycle-qty', $cycle),
+            403,
+            'Hanya admin pembuat cycle yang dapat mengubah atau mereset alokasi.'
+        );
         abort_unless($cycle->source_database === CombinedCycleSnapshotService::MODE,404);
         if ($cycle->status !== StockOpnameCycle::STATUS_CLOSED) {
             throw ValidationException::withMessages(['allocation_qty'=>'Edit alokasi hanya diizinkan ketika cycle CLOSED dan belum FINALIZED.']);

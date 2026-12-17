@@ -194,12 +194,11 @@
         @endif
         <details>
             <summary class="btn primary">PDF Selisih &amp; Riwayat Scan</summary>
-            <form class="summary-bulk-body" method="GET" action="{{ route('admin.cycles.variance.pdf', $cycle) }}">
-                <p>Gunakan gudang dan pencarian yang sudah diterapkan di Summary. Pilih status khusus PDF di bawah.</p>
+            <form class="summary-bulk-body" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:flex-end" method="GET" action="{{ route('admin.cycles.variance.pdf', $cycle) }}">
                 <input type="hidden" name="warehouse_id" value="{{ $warehouseId }}">
                 <input type="hidden" name="search" value="{{ request('search') }}">
-                <label>Status PDF
-                    <select name="status">
+                <label style="display:grid;gap:6px">Status PDF
+                    <select name="status" style="min-height:42px;max-width:100%">
                         <option value="all">Semua selisih + belum diperiksa</option>
                         <option value="checked">Kurang dan lebih saja</option>
                         <option value="less">Kurang</option>
@@ -207,10 +206,6 @@
                         <option value="pending">Belum diperiksa</option>
                     </select>
                 </label>
-                <label>Nama checker (opsional)
-                    <input type="text" name="checker" maxlength="100" placeholder="Semua checker">
-                </label>
-                <p>Filter checker memilih item. Semua scan pada item tersebut tetap dicetak.</p>
                 <button type="submit" class="btn primary">Unduh PDF</button>
             </form>
         </details>

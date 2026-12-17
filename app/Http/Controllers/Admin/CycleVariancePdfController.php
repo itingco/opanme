@@ -23,17 +23,15 @@ class CycleVariancePdfController
         $args = $request->validate([
             'warehouse_id' => 'nullable|integer|min:1',
             'search' => 'nullable|string|max:255',
-            'checker' => 'nullable|string|max:100',
             'status' => 'nullable|string|in:all,checked,less,more,pending',
         ]);
         $warehouse = isset($args['warehouse_id']) ? $cycle->warehouses()->findOrFail($args['warehouse_id']) : null;
         $status = $args['status'] ?? 'all';
         $search = trim($args['search'] ?? '');
-        $checker = trim($args['checker'] ?? '');
         $scope = ($warehouse?->warehouse_code ?? 'Semua gudang').'   /   '.self::LABELS[$status]
-            .($search !== '' ? '   /   Cari: '.$search : '').($checker !== '' ? '   /   Checker: '.$checker : '');
+            .($search !== '' ? '   /   Cari: '.$search : '');
 
-        DB::transaction(function () use ($cycle, $summary, $pdf, $warehouse, $status, $search, $checker, $scope) {
+        DB::transaction(function () use ($cycle, $summary, $pdf, $warehouse, $status, $search, $scope) {
             // Keep the totals and history consistent even while the cycle is open.
             if (DB::getDriverName() === 'pgsql' && DB::transactionLevel() === 1) {
                 DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -56,7 +54,7 @@ class CycleVariancePdfController
 
             $query->reorder()->orderByRaw('CASE WHEN scan_count = 0 AND override_qty IS NULL THEN 1 ELSE 0 END')
                 ->orderBy('warehouse_id')->orderBy('item_code')->orderBy('row_key')
-                ->cursor()->chunk(150)->each(function ($batch) use ($cycle, $checker, $pdf) {
+                ->cursor()->chunk(150)->each(function ($batch) use ($cycle, $pdf) {
                     $history = [];
                     foreach (['ERP' => 'item_id', 'NON_SYSTEM' => 'discovered_item_id'] as $type => $key) {
                         $items = $batch->where('row_type', $type)->filter(fn ($r) => $r->scan_count > 0)->collect();
@@ -83,10 +81,6 @@ class CycleVariancePdfController
                     }
                     foreach ($batch as $row) {
                         $scans = $history[$row->warehouse_id][$row->row_key] ?? [];
-                        if ($checker !== '' && !collect($scans)->contains(fn ($s) =>
-                            mb_stripos((string) $s->checker_name, $checker) !== false)) {
-                            continue;
-                        }
                         $pdf->item($row, $scans);
                     }
                 });

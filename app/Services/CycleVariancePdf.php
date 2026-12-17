@@ -26,15 +26,15 @@ class CycleVariancePdf
 
     public function start(StockOpnameCycle $cycle, string $scope): void
     {
-        $this->box(0, 0, 595, 56, self::INK);
-        $this->label(26, 25, 'Selisih stok & riwayat scan', 470, 16, true, self::WHITE);
-        $this->label(26, 43, $cycle->cycle_no.'   /   '.$cycle->status.'   /   Mulai '.$this->date($cycle->started_at), 365, 9, false, self::WHITE);
-        $this->label(405, 24, 'STOCK OPNAME    /    AUDIT', 175, 10, true, self::WHITE);
-        $this->label(405, 43, 'Dicetak '.now()->format('d/m/Y H:i:s'), 175, 9, false, self::WHITE);
-        $this->label(26, 73, $scope, 543, 10, true, self::TEAL);
+        $this->box(0, 0, 595, 39, self::INK);
+        $this->label(26, 17, 'Selisih stok & riwayat scan', 365, 12, true, self::WHITE);
+        $this->label(26, 31, $cycle->cycle_no.'   /   '.$cycle->status.'   /   Mulai '.$this->date($cycle->started_at), 365, 8, false, self::WHITE);
+        $this->label(405, 17, 'STOCK OPNAME    /    AUDIT', 175, 8, true, self::WHITE);
+        $this->label(405, 31, 'Dicetak '.now()->format('d/m/Y H:i:s'), 175, 8, false, self::WHITE);
+        $this->label(26, 51, $scope, 543, 8, true, self::TEAL);
         $this->header = $this->body;
         $this->body = '';
-        $this->y = 151;
+        $this->y = 102;
     }
 
     public function item(object $r, array $scans): void
@@ -46,33 +46,33 @@ class CycleVariancePdf
         $this->counts['Override'] += (int) ($r->override_qty !== null);
         $this->title = (++$this->number).'.   '.$r->item_code.'   /   '.$r->warehouse_code
             .($r->row_type === 'NON_SYSTEM' ? '   /   NON-SYSTEM' : '').'     '.$r->item_name;
-        $titles = $this->wrap($this->title, 423, 10);
-        $height = 10 + count($titles) * 12;
-        if ($this->y + $height + ($scans ? 78 : 42) > 798) {
+        $titles = $this->wrap($this->title, 423, 8);
+        $height = 5 + count($titles) * 10;
+        if ($this->y + $height + ($scans ? 43 : 14) > 798) {
             $this->nextPage();
         }
         $this->box(26, $this->y, 543, $height, self::INK);
         foreach ($titles as $i => $line) {
-            $this->label(33, $this->y + 15 + 12*$i, $line, 423, 10, true, self::WHITE);
+            $this->label(33, $this->y + 10 + 10*$i, $line, 423, 8, true, self::WHITE);
         }
         $this->box(462, $this->y, 107, $height, $color);
-        $this->label(470, $this->y + 15, strtoupper($status), 97, 8, true, self::WHITE);
+        $this->label(470, $this->y + 10, strtoupper($status), 97, 7, true, self::WHITE);
         $this->y += $height;
-        $this->box(26, $this->y, 543, 22, self::LIGHT);
+        $this->box(26, $this->y, 543, 14, self::LIGHT);
         $values = ['Sistem'=>$r->opening_system_qty, 'Scan'=>$r->physical_qty, 'Override'=>$r->override_qty,
             'Final'=>$r->final_physical_qty, 'Selisih'=>$pending ? null : $r->variance];
         $x = 34;
         foreach ($values as $key => $value) {
             $sign = $key === 'Selisih' && $value > 0 ? '+' : '';
             $text = $key.'   '.$sign.$this->qty($value);
-            $size = 9;
+            $size = 7;
             while ($size > 5 && count($this->wrap($text, 103, $size)) > 1) {
                 $size--;
             }
-            $this->label($x, $this->y + 15, $text, 103, $size, true, $key === 'Selisih' ? $color : self::INK);
+            $this->label($x, $this->y + 10, $text, 103, $size, true, $key === 'Selisih' ? $color : self::INK);
             $x += 108;
         }
-        $this->y += 27;
+        $this->y += $scans ? 16 : 14;
         if ($scans) {
             $this->columns();
             foreach ($scans as $i => $s) {
@@ -80,7 +80,7 @@ class CycleVariancePdf
                     $s->location ?? '-', $this->qty($s->physical_qty)], $i, $s->photo_url ?? null);
             }
         }
-        $this->y += 12;
+        $this->y += 5;
     }
 
     private function columns(): void
@@ -96,9 +96,9 @@ class CycleVariancePdf
         }
         $lines = [];
         foreach ($cells as $k => $value) {
-            $lines[] = $this->wrap($value, $widths[$k]-12, 9);
+            $lines[] = $this->wrap($value, $widths[$k]-12, 7);
         }
-        $height = 7 + 11 * max(array_map('count', $lines));
+        $height = 4 + 8 * max(array_map('count', $lines));
         if ($index >= 0 && $this->y + $height > 798) {
             $this->nextPage(true);
             $this->columns();
@@ -111,7 +111,7 @@ class CycleVariancePdf
         $this->body .= "0.55 0.64 0.72 RG 0.5 w 46 $bottom 511 $height re S\n";
         foreach ($lines as $k => $parts) {
             foreach ($parts as $j => $part) {
-                $this->label($x, $this->y+12+$j*11, $part, $widths[$k]-12, 9, $index < 0 || $k === 3);
+                $this->label($x, $this->y+9+$j*8, $part, $widths[$k]-12, 7, $index < 0 || $k === 3);
             }
             $x += $widths[$k] + ($photo && $k === 2 ? 33 : 0);
             if ($k < 3) {
@@ -119,10 +119,10 @@ class CycleVariancePdf
             }
         }
         if ($photo) {
-            $this->label(435, $this->y+12, 'Foto', 31, 8, true, self::TEAL);
-            $bottom = 842 - $this->y - 17;
+            $this->label(435, $this->y+9, 'Foto', 31, 7, true, self::TEAL);
+            $bottom = 842 - $this->y - 12;
             $url = str_replace(['\\', '(', ')', "\n", "\r"], ['\\\\', '\\(', '\\)', '', ''], $photo);
-            $this->links[count($this->pages)][] = '<< /Type /Annot /Subtype /Link /Rect [432 '.$bottom.' 464 '.($bottom+17)
+            $this->links[count($this->pages)][] = '<< /Type /Annot /Subtype /Link /Rect [432 '.$bottom.' 464 '.($bottom+12)
                 .'] /Border [0 0 0] /A << /S /URI /URI ('.$url.') >> >>';
         }
         $this->y += $height;
@@ -143,10 +143,10 @@ class CycleVariancePdf
     {
         $this->pages[] = $this->body;
         $this->body = '';
-        $this->y = 84;
+        $this->y = 57;
         if ($continued) {
-            $this->label(26, 97, 'Lanjutan   /   '.$this->title, 535, 10, true);
-            $this->y = 105;
+            $this->label(26, 67, 'Lanjutan   /   '.$this->title, 535, 8, true);
+            $this->y = 72;
         }
     }
 
@@ -159,18 +159,18 @@ class CycleVariancePdf
         $x = 26;
         $colors = [self::INK, self::RED, self::TEAL, self::GOLD, self::INK];
         foreach (['Total selisih'=>$this->counts['Kurang']+$this->counts['Lebih']] + $this->counts as $key => $count) {
-            $this->box($x, 84, 103, 39, self::LIGHT);
-            $this->label($x+7, 97, $key, 94, 8, true);
-            $this->label($x+7, 116, (string) $count, 86, 13, true, array_shift($colors));
+            $this->box($x, 57, 103, 26, self::LIGHT);
+            $this->label($x+7, 66, $key, 94, 7, true);
+            $this->label($x+7, 78, (string) $count, 86, 10, true, array_shift($colors));
             $x += 110;
         }
-        $this->label(26, 139, 'Selisih = fisik final - stok awal. Item yang belum diperiksa tidak masuk total selisih.', 543, 9);
+        $this->label(26, 95, 'Selisih = fisik final - stok awal. Item yang belum diperiksa tidak masuk total selisih.', 543, 7);
         $this->pages[0] = $this->body.$this->pages[0];
         foreach ($this->pages as $i => $content) {
             $this->body = $this->header.$content;
             $this->box(26, 810, 543, 1, self::LIGHT);
-            $this->label(26, 825, 'Qty fisik dalam satuan terkecil. Jika ada override, qty final mengikuti override.', 422, 8);
-            $this->label(476, 825, 'Hal. '.($i+1).' / '.count($this->pages), 105, 9, true);
+            $this->label(26, 825, 'Qty fisik dalam satuan terkecil. Jika ada override, qty final mengikuti override.', 422, 7);
+            $this->label(476, 825, 'Hal. '.($i+1).' / '.count($this->pages), 105, 7, true);
             $this->pages[$i] = $this->body;
         }
         return $this->buildPdf($this->pages);

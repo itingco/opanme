@@ -299,6 +299,9 @@ Route::middleware(['auth', 'role:ADMIN'])
         Route::get('/cycles/{cycle}/summary', [CycleController::class, 'summary'])
             ->name('cycles.summary');
 
+        Route::get('/cycles/{cycle}/variance-pdf', \App\Http\Controllers\Admin\CycleVariancePdfController::class)
+            ->name('cycles.variance.pdf');
+
         Route::get('/cycles/{cycle}/summary-export', [CycleController::class, 'exportSummary'])
             ->name('cycles.summary.export');
 

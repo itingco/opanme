@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Gerai;
 
+use App\Support\RackLabel;
 use App\Http\Controllers\Controller;
 use App\Models\SampleCheck;
 use App\Models\SampleCycle;
@@ -71,7 +72,7 @@ class SamplingController extends Controller
         $data = $request->validate([
             'warehouse_key' => ['required','string','max:100'],
             'assigned_checker_id' => ['required','integer'],
-            'location' => ['required','string','max:255'],
+            'location' => ['nullable','string','max:255'],
         ]);
 
         $warehouse = $this->resolveAdminWarehouse($user, $data['warehouse_key'], $erp);
@@ -99,7 +100,7 @@ class SamplingController extends Controller
                 'erp_warehouse_id' => (int) $warehouse['warehouse_id'],
                 'warehouse_code' => $warehouse['warehouse_code'],
                 'warehouse_name' => $warehouse['warehouse_name'],
-                'location' => trim($data['location']),
+                'location' => RackLabel::location($data['location'] ?? null),
                 'status' => SampleCycle::STATUS_OPEN,
                 'started_at' => now(),
                 'cycle_type' => SampleCycle::TYPE_GERAI,
@@ -145,7 +146,7 @@ class SamplingController extends Controller
 
         $data = $request->validate([
             'warehouse_key' => ['required','string','max:100'],
-            'location' => ['required','string','max:255'],
+            'location' => ['nullable','string','max:255'],
         ]);
 
         $warehouse = $this->resolveCheckerWarehouse($user, $data['warehouse_key']);
@@ -158,7 +159,7 @@ class SamplingController extends Controller
                 'erp_warehouse_id' => (int) $warehouse['warehouse_id'],
                 'warehouse_code' => $warehouse['warehouse_code'],
                 'warehouse_name' => $warehouse['warehouse_name'],
-                'location' => trim($data['location']),
+                'location' => RackLabel::location($data['location'] ?? null),
                 'status' => SampleCycle::STATUS_OPEN,
                 'started_at' => now(),
                 'cycle_type' => SampleCycle::TYPE_GERAI,
@@ -221,7 +222,7 @@ class SamplingController extends Controller
         $this->assertChecker($request, $sampleCycle);
         $data = $request->validate(['location' => ['required','string','max:255']]);
         abort_unless($sampleCycle->isOpen(), 422, 'Sample cycle sudah ditutup.');
-        $sampleCycle->update(['location' => trim($data['location'])]);
+        $sampleCycle->update(['location' => RackLabel::location($data['location'] ?? null)]);
         return back()->with('success', 'Lokasi / Rak berhasil diganti. Scan berikutnya memakai lokasi baru.');
     }
 

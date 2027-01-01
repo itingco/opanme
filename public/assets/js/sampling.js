@@ -35,7 +35,7 @@ function initSamplingScanner() {
     let busy = false;
     let validationPending = false;
     let cameraControls = null;
-    let scanResumeAt = 0;
+    let scanResumeAt = 0, feedbackTimer;
 
     function setFeedback(type, title, message) {
         feedback.className = `scan-feedback sampling-scan-feedback ${type}`;
@@ -174,18 +174,48 @@ function initSamplingScanner() {
         renderTransitStock([]);
         updateDifference();
         setTimeout(()=>barcodeInput.focus({preventScroll:true}),50);
-        setTimeout(()=>setFeedback('idle','Siap scan','Arahkan kamera atau scan barcode berikutnya.'),900);
+        feedbackTimer = setTimeout(()=>setFeedback('idle','Siap scan','Arahkan kamera atau scan barcode berikutnya.'),900);
     }
 
-    async function lookup(raw) {
+    let lastRack = '', lastRackAt = 0, rackUncertain = false;
+    async function lookup(raw, live = false) {
         const barcode=String(raw||'').trim();
-        if(!barcode || busy || validationPending || Date.now() < scanResumeAt) return;
+        if (!barcode || busy || validationPending) return;
+        const rack = /^rak~/i.test(barcode);
+        if (!rack && Date.now() < scanResumeAt) return;
+        if (!rack && rackUncertain) {
+            setFeedback('error','Scan ulang rak','Lokasi belum dikonfirmasi.');
+            barcodeInput.value = '';
+            return;
+        }
+        if (rack && live) {
+            const now = Date.now();
+            const repeat = barcode === lastRack && now - lastRackAt < 1500;
+            lastRack = barcode;
+            lastRackAt = now;
+            if (repeat) return;
+        } else lastRack = '';
         busy=true;
+        clearTimeout(feedbackTimer);
         setFeedback('idle','Membaca barcode...',barcode);
         try {
             const d=await post(lookupUrl,{barcode});
+            if (rack) {
+                if (!d.ok || d.kind !== 'rack') throw new Error('Respons lokasi tidak valid.');
+                root.querySelector('.location-chip strong').textContent = d.location;
+                root.querySelector('[name="location"]').value = d.location;
+                rackUncertain = false;
+                scanResumeAt = 0;
+                setFeedback('success','Rak aktif',d.location + ' · Silakan scan barang.');
+                sound('scan');
+                return;
+            }
             openValidation(d);
         } catch(e) {
+            if (rack) {
+                rackUncertain = true;
+                root.querySelector('.location-chip strong').textContent = 'Scan ulang rak';
+            }
             active=null;
             validationPending=false;
             resultBox.hidden=true;
@@ -310,7 +340,7 @@ function initSamplingScanner() {
             cameraControls = await reader.decodeFromConstraints(
                 { audio:false, video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1280 }, height:{ ideal:720 } } },
                 video,
-                result => { if (result && !validationPending) lookup(result.getText()); }
+                result => { if (result && !validationPending) lookup(result.getText(), true); }
             );
             cameraBtn.hidden = true;
             cameraBtn.style.display = 'none';

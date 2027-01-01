@@ -18,6 +18,13 @@ class GenerateLabelRequest extends FormRequest
 
     public function rules(): array
     {
+        if ($this->input('label_type') === 'rack') {
+            return [
+                'rack_name' => ['required', 'string', 'max:96', 'not_regex:/[\x00-\x1f~\x7f]/'],
+                'label_size' => ['required', 'in:10x10,4x3'],
+            ];
+        }
+
         return [
             'item_code' => ['required', 'string', 'max:100'],
             'qty' => ['required', 'integer', 'min:1', 'max:999999'],
@@ -28,6 +35,9 @@ class GenerateLabelRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'rack_name.required' => 'Masukkan nama rak.',
+            'rack_name.max' => 'Nama rak maksimal 96 karakter.',
+            'rack_name.not_regex' => 'Masukkan nama rak tanpa tanda ~ atau karakter kontrol.',
             'item_code.required' => 'Pilih kode barang terlebih dahulu.',
             'qty.required' => 'Qty wajib diisi.',
             'qty.integer' => 'Qty harus angka bulat.',

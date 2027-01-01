@@ -77,9 +77,66 @@
       nsModal.hidden = false; document.body.classList.add('modal-open');
       setStatus('Barang Non-System: lengkapi data temuan terlebih dahulu.');
     }
+    async function changeRack(barcode) {
+      block(barcode);
+      root.dataset.rackReady = '0';
+      const chip = root.querySelector('.location-chip strong');
+      setStatus('Memilih rak...');
+      try {
+        const data = await post(root.dataset.scanUrl, {barcode});
+        if (!data.ok || data.kind !== 'rack') throw new Error('Respons lokasi tidak valid.');
+        chip.textContent = data.location;
+        $('checker-rack-count').textContent = data.mine;
+        $('checker-rack-total-count').textContent = data.total;
+        root.dataset.rackReady = '1';
+        setFeedback(true, 'Rak aktif', data.location);
+        setStatus('Rak ' + data.location + ' aktif. Silakan scan barang.');
+        sound('found');
+      } catch (e) {
+        chip.textContent = 'Scan ulang rak';
+        setFeedback(false, 'Rak belum dikonfirmasi', e.message);
+        setStatus(e.message + ' Scan ulang rak.');
+        sound('error');
+      }
+    }
+
+    function needsRack() {
+      if (root.dataset.rackReady === '1') return false;
+      setFeedback(false, 'Scan rak dahulu', 'Scan QR rak atau isi lokasi manual.');
+      setStatus('Scan QR rak sebelum barang.');
+      sound('error');
+      return true;
+    }
+
+    // A keyboard scanner sends Enter. Keep plain item codes on the manual photo flow.
+    $('v15-lookup-form').addEventListener('submit', async event => {
+      const input = $('v15-code');
+      const value = input.value.trim();
+      const qr = value.includes('~');
+      if (!qr && root.dataset.rackReady === '1') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (busy || root.dataset.manualLookup === '1' || root.dataset.legacySaving === '1' ||
+          !panel.hidden || !manualModal.hidden || !nsModal.hidden) return;
+      if (!qr) { needsRack(); input.select(); return; }
+      input.value = '';
+      input.blur();
+      $('v15-lookup-result').textContent = '';
+      busy = true;
+      sync();
+      try { await openConfirmation(value); }
+      finally {
+        busy = false;
+        sync();
+        if (!running && panel.hidden && nsModal.hidden) input.focus({preventScroll:true});
+      }
+    }, true);
+
     async function openConfirmation(raw) {
       const value = String(raw || '').trim();
       if (!value || ignoreWebQr(value) || !manualModal.hidden || !nsModal.hidden) return;
+      if (/^rak~/i.test(value)) return changeRack(value);
+      if (needsRack()) { block(value); return; }
       block(value); clearPhoto(); item = null; panel.hidden = false; resultCode.value = value;
       qty.value = '1'; $('v21-uom').textContent = ''; $('v21-photo-area').hidden = true;
       detail.textContent = 'Memeriksa barcode ke master dan cycle aktif...'; sync();

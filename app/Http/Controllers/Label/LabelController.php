@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Label;
 
+use App\Support\RackLabel;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Label\GenerateLabelRequest;
 use App\Label\Repositories\SqlServerItemRepository;
@@ -21,6 +22,15 @@ class LabelController extends Controller
     {
         $data = $request->validated();
 
+        if (isset($data['rack_name'])) {
+            $rack = trim($data['rack_name']);
+            return view('label.print', [
+                'rack' => $rack,
+                'qrValue' => RackLabel::PREFIX.$rack,
+                'labelSize' => $data['label_size'],
+            ]);
+        }
+
         // Always check current ERP status, even if search succeeded earlier.
         try {
             $item = $this->items->findByCode($data['item_code']);
@@ -33,6 +43,10 @@ class LabelController extends Controller
 
         if ($item === null) {
             throw ValidationException::withMessages(['item_code' => 'Kode barang tidak ditemukan atau sudah nonaktif di AS_SMI.']);
+        }
+
+        if (strcasecmp(trim($item->code), 'rak') === 0) {
+            throw ValidationException::withMessages(['item_code' => 'Kode RAK dicadangkan untuk penanda lokasi.']);
         }
 
         $qty = (int) $data['qty'];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Checker;
 
+use App\Support\RackLabel;
 use App\Http\Controllers\Controller;
 use App\Models\CheckerAssignment;
 use App\Models\ScanSession;
@@ -23,6 +24,10 @@ class ManualPhotoCountController extends Controller
             'qty' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'photo' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
         ]);
+        RackLabel::requireLocation($session->location);
+        if (RackLabel::parse($data['item_code']) !== null) {
+            throw ValidationException::withMessages(['item_code' => 'Scan QR rak melalui pemindai.']);
+        }
         $itemCode = strtoupper(trim($data['item_code']));
         if ($itemCode === '' || ! is_finite((float) $data['qty'])) {
             throw ValidationException::withMessages(['item_code' => 'Kode barang atau qty tidak valid.']);

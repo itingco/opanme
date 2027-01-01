@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\RackLabel;
 use App\Models\CheckerAssignment;
 use App\Models\DiscoveredScanTransaction;
 use App\Models\ItemBarcode;
@@ -192,6 +193,9 @@ class ScanService
 
     public function storeNonSystemScan(User $checker, ScanSession $session, array $data): array
     {
+        if (RackLabel::parse($data['barcode']) !== null) {
+            throw ValidationException::withMessages(['barcode' => 'QR rak tidak dapat dicatat sebagai barang.']);
+        }
         $barcode = trim((string) ($data['barcode'] ?? ''));
         if ($barcode === '') {
             throw ValidationException::withMessages(['barcode' => 'Barcode wajib diisi.']);
@@ -386,6 +390,7 @@ class ScanService
     }
     private function assertActiveAssignedSession(User $checker, ScanSession $session): void
     {
+        RackLabel::requireLocation($session->location);
         $session->loadMissing(['cycle', 'warehouse']);
         if ((int) $session->checker_id !== (int) $checker->id || $session->ended_at) {
             throw ValidationException::withMessages(['barcode' => 'Sesi scan tidak aktif.']);

@@ -1,5 +1,5 @@
 @extends('label.layout')
-@section('title', 'Label '.$item->code)
+@section('title', 'Label '.($rack ?? $item->code))
 @push('head')
 <style>
 @page{size:{{ $labelSize === '4x3' ? '40mm 30mm' : '100mm 100mm' }};margin:0}
@@ -29,16 +29,23 @@ html,body,.print-page{width:40mm!important;min-width:40mm!important;max-width:40
 </style>
 @endpush
 @section('content')
-<div class="print-page"><div class="screen-toolbar screen-only"><a class="button button--secondary" href="{{ route('label.index') }}">← Kembali</a><button type="button" class="button button--primary" onclick="window.print()">Cetak Label</button></div>
-<article class="label-canvas label-canvas--compact label-canvas--{{ $labelSize }}" aria-label="Label QR {{ $item->code }}">
+<div class="print-page"><div class="screen-toolbar screen-only"><a class="button button--secondary" href="{{ route('label.index', ['tab' => isset($rack) ? 'rack' : 'item']) }}">← Kembali</a><button type="button" class="button button--primary" onclick="window.print()">Cetak Label</button></div>
+<article class="label-canvas label-canvas--compact label-canvas--{{ $labelSize }}" aria-label="Label QR {{ $rack ?? $item->code }}">
 <div class="compact-qr" aria-label="QR berisi {{ $qrValue }}">{!! SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(520)->margin(1)->errorCorrection('H')->generate($qrValue) !!}</div>
+@isset($rack)
+<div class="compact-details" style="text-align:center">
+    <strong class="compact-field-caption" style="font-size:{{ $labelSize === '4x3' ? '6pt' : '14pt' }}">LOKASI RAK</strong>
+    <div class="compact-name" id="compact-item-name">{{ $rack }}</div>
+</div>
+@else
 <div class="compact-details"><div class="compact-name" id="compact-item-name">{{ $item->name }}</div><div class="compact-fields"><div><span class="compact-field-caption">KODE BARANG</span><strong class="compact-field-value">{{ $item->code }}</strong></div><div><span class="compact-field-caption">QTY</span><strong class="compact-field-value">{{ $qty }}</strong></div></div></div>
+@endisset
 </article>
-<p class="print-hint screen-only">QR: <strong>{{ $qrValue }}</strong>. Format scan menggunakan tanda <strong>~</strong> sebagai pemisah kode barang dan qty.</p>
+<p class="print-hint screen-only">QR: <strong>{{ $qrValue }}</strong>. @isset($rack) Scan sebelum menghitung barang di rak ini. @else Format scan menggunakan tanda <strong>~</strong> sebagai pemisah kode barang dan qty. @endisset</p>
 </div>
 @endsection
 @push('scripts')
 <script>
-(function(){function fit(){const canvas=document.querySelector('.label-canvas--compact');if(!canvas)return;const large=canvas.classList.contains('label-canvas--10x10');const name=document.getElementById('compact-item-name');let n=large?19:7.5;name.style.fontSize=n+'pt';while(name.scrollHeight>name.clientHeight+1&&n>(large?10:4.5)){n-=(large?.5:.25);name.style.fontSize=n+'pt'}const fields=[...document.querySelectorAll('.compact-field-value')];let f=large?22:9;fields.forEach(e=>e.style.fontSize=f+'pt');while(fields.some(e=>e.scrollWidth>e.clientWidth+1)&&f>(large?12:5)){f-=(large?.5:.25);fields.forEach(e=>e.style.fontSize=f+'pt')}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fit);else fit();window.addEventListener('beforeprint',fit)})();
+(function(){function fit(){const canvas=document.querySelector('.label-canvas--compact');if(!canvas)return;const large=canvas.classList.contains('label-canvas--10x10');const name=document.getElementById('compact-item-name');let n=canvas.querySelector('.compact-fields')?(large?19:7.5):(large?34:13);name.style.fontSize=n+'pt';while(name.scrollHeight>name.clientHeight+1&&n>(large?10:4.5)){n-=(large?.5:.25);name.style.fontSize=n+'pt'}const fields=[...document.querySelectorAll('.compact-field-value')];let f=large?22:9;fields.forEach(e=>e.style.fontSize=f+'pt');while(fields.some(e=>e.scrollWidth>e.clientWidth+1)&&f>(large?12:5)){f-=(large?.5:.25);fields.forEach(e=>e.style.fontSize=f+'pt')}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fit);else fit();window.addEventListener('beforeprint',fit)})();
 </script>
 @endpush

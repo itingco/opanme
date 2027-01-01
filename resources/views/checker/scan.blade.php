@@ -8,7 +8,7 @@
         ? \Illuminate\Support\Facades\DB::table('cycle_combined_sources')->where('cycle_id', $session->cycle_id)->orderBy('id')->get(['source_database','warehouse_code'])
         : collect();
 @endphp
-<div class="scanner-shell" id="v15-checker"
+<div class="scanner-shell" id="v15-checker" data-rack-ready="{{ $session->location !== '' ? '1' : '0' }}"
      data-item-lookup-url="{{ $legacy ? route('warehouse.legacy.manual-item.lookup', $session) : route('checker.manual-item.lookup', $session) }}"
      data-camera-manual-url="{{ $legacy ? route('warehouse.legacy.camera-manual-v21.store', $session) : route('checker.camera-manual-v21.store', $session) }}"
      data-camera-barcode-lookup-url="{{ $legacy ? route('warehouse.legacy.camera-barcode.lookup', $session) : route('checker.camera-barcode.lookup', $session) }}"
@@ -22,7 +22,7 @@
                     <small>Database: {{ $session->cycle->source_database }}</small>
                 @endif
             </div>
-            <div class="location-chip"><span>Lokasi aktif</span><strong>{{ $session->location }}</strong></div>
+            <div class="location-chip"><span>Lokasi aktif</span><strong>{{ $session->location !== '' ? $session->location : 'Scan rak dahulu' }}</strong></div>
         </div>
         @if($session->cycle->source_database === 'COMBINED')
             <div class="checker-cycle-sources"><span>Gudang sumber:</span> {{ $combinedSources->map(fn($source) => $source->source_database.' / '.$source->warehouse_code)->implode(', ') ?: '-' }}</div>
@@ -39,19 +39,19 @@
     </details>
     @include('checker.partials_mobile_scan_stats', ['session' => $session])
     <div id="v15-feedback" class="scan-feedback idle" role="status" aria-live="polite">
-        <div class="feedback-icon">✓</div><div><strong>Siap input barang</strong><span>Masukkan kode barang yang akan dihitung.</span></div>
+        <div class="feedback-icon">✓</div><div><strong>Siap input barang</strong><span>Scan QR rak untuk memilih lokasi, lalu scan barang.</span></div>
     </div>
     <section class="v15-panel checker-code-panel">
-        <h2>Input Kode Barang (Tanpa Barcode)</h2>
-        <p>Masukkan kode barang, lalu cek dan hitung Qty. Foto bukti wajib untuk input manual.</p>
+        <h2>Input Kode Barang atau QR Rak</h2>
+        <p>Scan QR rak di sini atau gunakan kamera. Untuk kode barang manual, foto bukti wajib.</p>
         <form id="v15-lookup-form" class="v15-code-row">
             <label for="v15-code">Kode Barang</label>
-            <div class="v15-inline"><input id="v15-code" name="item_code" autocomplete="off" enterkeyhint="search" autocapitalize="characters" maxlength="100" placeholder="Contoh: AAC1408" required><button id="v15-check" type="submit" class="btn primary">Cek Barang</button></div>
+            <div class="v15-inline"><input id="v15-code" name="item_code" autocomplete="off" enterkeyhint="search" autocapitalize="characters" maxlength="150" placeholder="AAC1408 atau rak~A-01" required><button id="v15-check" type="submit" class="btn primary">Proses</button></div>
         </form>
         <p id="v15-lookup-result" role="status"></p>
     </section>
     <section class="v16-camera-panel" aria-label="Scan barcode otomatis">
-        <div class="v16-header"><div><h2>Scan Barcode dengan Kamera</h2><p>Arahkan barcode ke kamera. Setelah barang dikenali, periksa Qty fisik sebelum menyimpan. Jika barcode sulit terbaca, gunakan Ambil Gambar &amp; Baca AI.</p></div><span class="v16-live" id="v16-camera-indicator">Nonaktif</span></div>
+        <div class="v16-header"><div><h2>Scan Rak dan Barang</h2><p>Scan QR rak~A-01 untuk mengganti lokasi. Rak aktif berlaku sampai diganti. Setelah barang dikenali, periksa Qty fisik sebelum menyimpan. Jika barcode sulit terbaca, gunakan Ambil Gambar &amp; Baca AI.</p></div><span class="v16-live" id="v16-camera-indicator">Nonaktif</span></div>
         <div class="v16-video-wrap"><video id="v16-scanner-video" playsinline muted autoplay></video><div class="v16-guides" aria-hidden="true"></div><span class="v16-video-text" id="v16-video-text">Tekan Aktifkan Kamera untuk mulai scan</span></div>
         <div class="v16-camera-actions"><button class="btn primary" id="v16-camera-start" type="button">Aktifkan Kamera</button><button class="btn" id="v16-camera-stop" type="button" disabled>Matikan Kamera</button><button class="btn v16-photo-btn" id="v16-camera-read" type="button" disabled>📷 Ambil Gambar &amp; Baca AI</button></div>
         <p id="v16-camera-status" class="v16-status" role="status" aria-live="polite">Kamera belum aktif.</p>
@@ -133,5 +133,5 @@
 <script src="{{ asset('assets/js/checker-sounds-v27.js') }}?v=27.0" defer></script>
 <script src="{{ asset('assets/js/checker-mobile-v22.js') }}?v=27.0" defer></script>
 <script src="{{ asset('assets/js/checker-manual-v15.js') }}?v=27.0" defer></script>
-<script src="{{ asset('assets/js/checker-camera-v16.js') }}?v=27.0" defer></script>
+<script src="{{ asset('assets/js/checker-camera-v16.js') }}?v=28.1" defer></script>
 @endpush

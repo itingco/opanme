@@ -43,7 +43,7 @@
                     <small id="gerai-checker-help">Checker otomatis difilter berdasarkan assignment gudang.</small>
                 </label>
                 <label>Lokasi / Rak
-                    <input name="location" maxlength="255" placeholder="Contoh: Rak A, Etalase Depan, Gudang Belakang" required>
+                    <input name="location" maxlength="255" placeholder="Kosongkan untuk scan QR rak nanti">
                 </label>
                 <button class="btn primary" type="submit">Buat & Assign Cycle</button>
             </form>

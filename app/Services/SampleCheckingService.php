@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\RackLabel;
 use App\Models\ItemBarcode;
 use App\Models\SampleCheck;
 use App\Models\SampleCycle;
@@ -29,6 +30,15 @@ class SampleCheckingService
         if ($barcode === '') {
             throw ValidationException::withMessages(['barcode' => 'Barcode wajib diisi.']);
         }
+
+        if (($rack = RackLabel::parse($barcode)) !== null) {
+            return DB::transaction(function () use ($user, $cycle, $rack) {
+                $locked = SampleCycle::query()->lockForUpdate()->findOrFail($cycle->id);
+                $this->assertUsableCycle($user, $locked);
+                return RackLabel::activate($locked, $rack);
+            });
+        }
+        RackLabel::requireLocation($cycle->location);
 
         // Master barcode always takes precedence, regardless of '-' characters.
         $mapping = ItemBarcode::query()->where('barcode', $barcode)->first();
@@ -106,6 +116,7 @@ class SampleCheckingService
         $systemQty = (string) ($stockRow['smallest_on_hand'] ?? '0');
         $payload = [
             'v' => 1,
+            'location' => $cycle->location,
             'user_id' => (int) $user->id,
             'cycle_id' => (int) $cycle->id,
             'source_database' => $cycle->source_database,
@@ -181,6 +192,11 @@ class SampleCheckingService
         return DB::transaction(function () use ($user, $cycle, $payload, $result, $systemQty, $physical): SampleCheck {
             $locked = SampleCycle::query()->lockForUpdate()->findOrFail($cycle->id);
             $this->assertUsableCycle($user, $locked);
+
+            RackLabel::requireLocation($locked->location);
+            if (($payload['location'] ?? null) !== $locked->location) {
+                throw ValidationException::withMessages(['token' => 'Lokasi berubah. Muat ulang halaman dan scan ulang barang.']);
+            }
 
             if (SampleCheck::query()->where('sample_cycle_id', $locked->id)->where('item_id', (int) $payload['item_id'])->exists()) {
                 throw ValidationException::withMessages(['barcode' => 'Item ini sudah tersimpan pada sample cycle yang sama.']);

@@ -37,11 +37,11 @@
 
                 <label>
                     Lokasi / Rak
-                    <input type="text" name="location" value="{{ old('location') }}" maxlength="255" placeholder="Contoh: Rak A, Display Depan, Gudang Belakang" required>
+                    <input type="text" name="location" value="{{ old('location') }}" maxlength="255" placeholder="Kosongkan untuk scan QR rak nanti">
                 </label>
 
                 <div class="info-lite">
-                    Setelah cycle dibuat, scan barcode barang. Sistem akan menampilkan Qty stok ERP saat ini. Pilih <strong>Stok Cocok</strong> bila fisik sesuai, atau <strong>Ada Selisih</strong> lalu masukkan Qty fisik sebenarnya.
+                    Jika lokasi kosong, scan QR rak sebelum barcode barang. Sistem akan menampilkan Qty stok ERP saat ini. Pilih <strong>Stok Cocok</strong> bila fisik sesuai, atau <strong>Ada Selisih</strong> lalu masukkan Qty fisik sebenarnya.
                 </div>
 
                 <button class="btn primary big full" type="submit">Mulai Scan Barcode</button>

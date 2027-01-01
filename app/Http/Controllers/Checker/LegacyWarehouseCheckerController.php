@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Checker;
 
+use App\Support\RackLabel;
 use App\Models\CheckerAssignment;
 use App\Models\ScanSession;
 use App\Models\StockOpnameCycle;
@@ -25,7 +26,7 @@ class LegacyWarehouseCheckerController extends CheckerController
 
     public function startSession(Request $request, StockOpnameCycle $cycle, int $warehouseId): RedirectResponse
     {
-        $data = $request->validate(['location' => ['required', 'string', 'max:255']]);
+        $data = $request->validate(['location' => ['nullable', 'string', 'max:255']]);
         abort_unless($cycle->status === StockOpnameCycle::STATUS_OPEN, 422);
         $warehouse = $cycle->warehouses()->findOrFail($warehouseId);
         abort_unless(
@@ -39,7 +40,7 @@ class LegacyWarehouseCheckerController extends CheckerController
             'cycle_id' => $cycle->id,
             'warehouse_id' => $warehouse->id,
             'checker_id' => $request->user()->id,
-            'location' => trim($data['location']),
+            'location' => RackLabel::location($data['location'] ?? null),
             'started_at' => now(),
         ]);
         return redirect()->route('warehouse.legacy.scan', $session);

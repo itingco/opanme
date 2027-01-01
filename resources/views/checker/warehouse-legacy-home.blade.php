@@ -10,7 +10,7 @@
     @include('checker.partials_cycle_context', ['cycle' => $assignment->cycle])
     <form method="POST" action="{{ route('warehouse.legacy.session.start', [$assignment->cycle, $assignment->warehouse->id]) }}" class="location-form">
         @csrf
-        <label>Lokasi / Rak<input name="location" required maxlength="255" placeholder="Contoh: RAK A-01" autocomplete="off"></label>
+        <label>Lokasi / Rak<input name="location" maxlength="255" placeholder="Kosongkan untuk scan QR rak nanti" autocomplete="off"></label>
         <button class="btn primary full big" type="submit">Mulai Scan</button>
     </form>
 </article>

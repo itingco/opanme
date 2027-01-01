@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\RackLabel;
 use App\Models\CheckerAssignment;
 use App\Models\DiscoveredScanTransaction;
 use App\Models\ItemBarcode;
@@ -49,6 +50,10 @@ class CycleBarcodeScanService
                 $cycle = StockOpnameCycle::query()->lockForUpdate()->findOrFail($session->cycle_id);
                 $session = ScanSession::query()->lockForUpdate()->findOrFail($session->id);
                 $this->assertSession($checker, $session, $cycle);
+                if (!$manual && ($rack = RackLabel::parse($barcode)) !== null) {
+                    $result = RackLabel::activate($session, $rack);
+                    return $result + RackLabel::counts($session);
+                }
                 $info = $this->resolve($session, $cycle, $barcode, true, $manual);
                 if (! $info['ok']) {
                     if ($evidence !== null) $this->fail('photo', 'Foto barcode hanya dapat disimpan setelah barang ERP dikenali.');
@@ -120,6 +125,10 @@ class CycleBarcodeScanService
 
     private function resolve(ScanSession $session, StockOpnameCycle $cycle, string $barcode, bool $persist, bool $manual = false): array
     {
+        RackLabel::requireLocation($session->location);
+        if (RackLabel::parse($barcode) !== null) {
+            $this->fail('barcode', 'Scan QR rak melalui pemindai sebelum memasukkan barang.');
+        }
         $barcode = trim($barcode);
         if ($barcode === '' || preg_match('~^https?://~i', $barcode)) $this->fail('barcode', 'Barcode kosong atau QR website tidak dapat diproses.');
         $mapping = $manual ? null : ItemBarcode::query()->where('barcode', $barcode)->first();

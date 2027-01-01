@@ -2,7 +2,7 @@
 @section('title','Tugas Saya')
 @section('page-class','checker-page')
 @section('content')
-<div class="checker-heading"><h1>Tugas Saya</h1><p>Pilih cycle, periksa database dan tanggal opname, isi lokasi/rak, lalu mulai scan.</p></div>
+<div class="checker-heading"><h1>Tugas Saya</h1><p>Pilih cycle, periksa database dan tanggal opname, lalu mulai scan QR rak atau isi lokasi manual.</p></div>
 <div class="assignment-list">
 @forelse($assignments as $assignment)
     <article class="checker-assignment">
@@ -10,7 +10,7 @@
         @include('checker.partials_cycle_context', ['cycle' => $assignment->cycle])
         <form method="POST" action="{{ route('checker.session.start',[$assignment->cycle,$assignment->warehouse->id]) }}" class="location-form">
             @csrf
-            <label>Lokasi / Rak<input name="location" required maxlength="255" placeholder="Contoh: RAK A-01" autocomplete="off"></label>
+            <label>Lokasi / Rak<input name="location" maxlength="255" placeholder="Kosongkan untuk scan QR rak nanti" autocomplete="off"></label>
             <button class="btn primary full big" type="submit">Mulai Scan</button>
         </form>
     </article>

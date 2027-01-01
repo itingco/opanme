@@ -24,7 +24,7 @@
         </div>
         <div class="location-chip">
             <span>Lokasi</span>
-            <strong>{{ $cycle->location }}</strong>
+            <strong>{{ $cycle->location !== '' ? $cycle->location : 'Scan rak dahulu' }}</strong>
         </div>
     </div>
 
@@ -33,7 +33,7 @@
             <div class="feedback-icon">⌁</div>
             <div>
                 <strong>Siap scan</strong>
-                <span>Arahkan kamera ke barcode barang.</span>
+                <span>Scan QR rak untuk memilih lokasi, lalu scan barang.</span>
             </div>
         </div>
 
@@ -52,7 +52,7 @@
         <form id="sample-barcode-form" class="manual-scan sampling-manual-scan">
             <label>
                 Scanner / input barcode
-                <input id="sample-barcode" autocomplete="off" inputmode="numeric" placeholder="Scan atau ketik barcode">
+                <input id="sample-barcode" autocomplete="off" maxlength="150" placeholder="Barcode barang atau rak~A-01">
             </label>
             <button class="btn primary" type="submit">Proses</button>
         </form>
@@ -198,7 +198,7 @@
 </div>
 
 <script src="{{ asset('assets/vendor/zxing-browser.min.js') }}?v=20260930camera2"></script>
-<script src="{{ asset('assets/js/sampling.js') }}?v=20260930camera2"></script>
+<script src="{{ asset('assets/js/sampling.js') }}?v=20261231rack1"></script>
 <script>
 window.addEventListener('load', function () {
     window.setTimeout(function () {
